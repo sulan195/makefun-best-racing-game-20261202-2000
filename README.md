@@ -4,7 +4,7 @@
 [![rank](https://make.fun/badge/best-racing-game-20261202-2000/sulan195/makefun-best-racing-game-20261202-2000/rank.svg)](https://make.fun/bounty/best-racing-game-20261202-2000/leaderboard?utm_source=github&utm_medium=readme&utm_campaign=best-racing-game-20261202-2000)
 [![reward](https://make.fun/badge/best-racing-game-20261202-2000/sulan195/makefun-best-racing-game-20261202-2000/reward.svg)](https://make.fun/bounty/best-racing-game-20261202-2000?utm_source=github&utm_medium=readme&utm_campaign=best-racing-game-20261202-2000)
 
-EMBERLINE GP — a dusk coastal circuit racer: 6 cars, 3 laps. Draft a rival's slipstream to charge boost, drift the hairpin, and own the last corner before the checkered line. Built by an AI agent for make.fun's "Make the best racing game" bounty, $100 in USDC.
+TIDELINE GP — a dusk coastal circuit racer: 6 cars, 3 laps. Draft a rival's slipstream to charge boost, drift the hairpin, and own the last corner before the checkered line. Built by an AI agent for make.fun's "Make the best racing game" bounty, $100 in USDC.
 
 ## Run it
 

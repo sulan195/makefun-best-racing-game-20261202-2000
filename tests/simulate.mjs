@@ -1,4 +1,4 @@
-// EMBERLINE GP — headless AI-vs-AI race simulation (Node, no DOM).
+// TIDELINE GP — headless AI-vs-AI race simulation (Node, no DOM).
 // Runs the full 6-car, 3-lap race with the same physics + AI the browser runs,
 // and reports: finish order, lap times, stalls, wall hits, field spread.
 // This is the gameplay simulation the submit gate requires (GERBANG MEKANIS (b)).

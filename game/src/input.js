@@ -1,4 +1,4 @@
-// EMBERLINE GP — keyboard + mouse input. One job: read the player's controls.
+// TIDELINE GP — keyboard + mouse input. One job: read the player's controls.
 
 export function createInput() {
   const input = {

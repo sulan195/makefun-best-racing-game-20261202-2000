@@ -1,4 +1,4 @@
-// EMBERLINE GP — particles & skid marks. One job: visual feedback for actions.
+// TIDELINE GP — particles & skid marks. One job: visual feedback for actions.
 // DOM-free state (plain arrays); rendering lives in render.js.
 
 export function createParticles() {

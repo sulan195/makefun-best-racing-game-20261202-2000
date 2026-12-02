@@ -1,4 +1,4 @@
-// EMBERLINE GP — synthesized sound. One job: every sound the game makes,
+// TIDELINE GP — synthesized sound. One job: every sound the game makes,
 // built from WebAudio oscillators and filtered noise. No audio assets, no network.
 
 export function createAudio() {

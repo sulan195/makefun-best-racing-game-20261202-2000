@@ -1,4 +1,4 @@
-// EMBERLINE GP — canvas rendering. One job: draw the world, the cars, the effects.
+// TIDELINE GP — canvas rendering. One job: draw the world, the cars, the effects.
 // The static track layer is pre-rendered once to an offscreen canvas; each frame
 // draws that layer, then skid marks, cars, particles, minimap and vignette.
 

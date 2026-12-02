@@ -1,4 +1,4 @@
-// EMBERLINE GP — unit tests (Node, no DOM).
+// TIDELINE GP — unit tests (Node, no DOM).
 // Covers track math, lap/checkpoint logic, physics basics, and AI sanity.
 // Run: node tests/unit.mjs
 

@@ -1,4 +1,4 @@
-// EMBERLINE GP — rival AI driver. One job: turn a car + the track into inputs.
+// TIDELINE GP — rival AI driver. One job: turn a car + the track into inputs.
 // DOM-free: Node imports this for the headless AI-vs-AI simulation.
 
 import { GAME, clamp, angleDiff } from './config.js';

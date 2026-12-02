@@ -1,8 +1,8 @@
-// EMBERLINE GP — configuration: constants, palette, drivers, track control points.
+// TIDELINE GP — configuration: constants, palette, drivers, track control points.
 // One job: every tunable number in one place, so the other modules stay logic-only.
 
 export const GAME = {
-  title: 'EMBERLINE GP',
+  title: 'TIDELINE GP',
   subtitle: 'Dusk Coast Grand Prix',
   laps: 3,
   canvasWidth: 1280,
@@ -58,10 +58,10 @@ export const PALETTE = {
   minimapBg: 'rgba(12, 10, 26, 0.66)',
 };
 
-// Six drivers. The player is EMBER (orange); rivals each have a distinct silhouette
+// Six drivers. The player is TIDE (orange); rivals each have a distinct silhouette
 // (hatch / coupe / open-wheel-ish nose) and colour so the judge can tell cars apart.
 export const DRIVERS = [
-  { name: 'EMBER', color: '#ff5a1f', dark: '#b23408', body: 'coupe', isPlayer: true, skill: 1.0 },
+  { name: 'TIDE', color: '#ff5a1f', dark: '#b23408', body: 'coupe', isPlayer: true, skill: 1.0 },
   { name: 'VEX', color: '#2fd4c4', dark: '#0f7a70', body: 'hatch', skill: 0.99 },
   { name: 'NOVA', color: '#b46bff', dark: '#6d28a8', body: 'coupe', skill: 0.97 },
   { name: 'JUNO', color: '#a8e10c', dark: '#5d7d05', body: 'hatch', skill: 0.95 },

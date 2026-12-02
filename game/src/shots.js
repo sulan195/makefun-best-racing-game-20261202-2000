@@ -1,4 +1,4 @@
-// EMBERLINE GP — deterministic screenshot staging. One job: put the race into
+// TIDELINE GP — deterministic screenshot staging. One job: put the race into
 // a photogenic, reproducible state from the URL (?shot= & ?seed=) so the dossier
 // screenshots are real renders of the game's own code, not hand-composed images.
 //   ?shot=start  — grid, countdown lights on (the start that feels like a start)

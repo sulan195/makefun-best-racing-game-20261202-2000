@@ -1,4 +1,4 @@
-// EMBERLINE GP — track geometry: a closed Catmull-Rom spline through TRACK_POINTS.
+// TIDELINE GP — track geometry: a closed Catmull-Rom spline through TRACK_POINTS.
 // One job: turn control points into a drivable loop and answer position queries.
 // Everything here is DOM-free so Node can import it for the headless AI-vs-AI sim.
 

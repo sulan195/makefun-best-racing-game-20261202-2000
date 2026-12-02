@@ -1,4 +1,4 @@
-// EMBERLINE GP — HUD (DOM overlay). One job: show lap, position, speed, boost,
+// TIDELINE GP — HUD (DOM overlay). One job: show lap, position, speed, boost,
 // messages and results. The canvas never carries text the judge must read — the
 // HUD does, in large type at the screen edges, off the road.
 
@@ -22,7 +22,7 @@ export function createHud(root) {
   <div id="hud-lights"></div>
   <div id="hud-results" class="hidden"></div>
   <div id="hud-title" class="hud-panel">
-    <h1>EMBERLINE GP</h1>
+    <h1>TIDELINE GP</h1>
     <p>Dusk Coast Grand Prix — 6 cars, 3 laps. Draft a rival to charge boost, drift the hairpin, own the last corner.</p>
     <p><b>W / Up</b> accelerate &nbsp; <b>S / Down</b> brake/reverse &nbsp; <b>A D / Left Right</b> steer &nbsp; <b>SPACE</b> drift &nbsp; <b>SHIFT</b> boost &nbsp; <b>R</b> restart &nbsp; <b>M</b> mute</p>
     <p class="hud-go">Press any key to race</p>
@@ -94,7 +94,7 @@ export function showResults(hud, race) {
   }).join('');
   const playerPos = race.positions.indexOf(race.cars.find((c) => c.isPlayer)) + 1;
   hud.results.innerHTML = `
-    <h2>${playerPos === 1 ? '🏆 YOU WIN THE EMBERLINE GP' : `FINISH — P${playerPos}/6`}</h2>
+    <h2>${playerPos === 1 ? '🏆 YOU WIN THE TIDELINE GP' : `FINISH — P${playerPos}/6`}</h2>
     <table><tr><th>Pos</th><th>Driver</th><th>Total</th><th>Best lap</th></tr>${rows}</table>
     <p>Press <b>R</b> to race again</p>`;
   hud.results.classList.remove('hidden');

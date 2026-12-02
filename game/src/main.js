@@ -1,4 +1,4 @@
-// EMBERLINE GP — race orchestration. One job: the game loop + race state machine.
+// TIDELINE GP — race orchestration. One job: the game loop + race state machine.
 // Title → countdown → racing → finished, camera, slipstream, particles, HUD, audio.
 
 import { GAME, DRIVERS, TRACK, clamp } from './config.js';

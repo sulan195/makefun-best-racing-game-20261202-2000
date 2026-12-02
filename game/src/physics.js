@@ -1,4 +1,4 @@
-// EMBERLINE GP — arcade car physics. One job: move one car one step.
+// TIDELINE GP — arcade car physics. One job: move one car one step.
 // DOM-free: Node imports this for the headless AI-vs-AI simulation.
 
 import { GAME, TRACK, clamp, angleDiff } from './config.js';

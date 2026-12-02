@@ -1,4 +1,4 @@
-// EMBERLINE GP — entrypoint (Node 22, standard library only).
+// TIDELINE GP — entrypoint (Node 22, standard library only).
 // Copies game/ and screenshots/ beside this file to /output and writes
 // /output/dossier.json with the vendored make.fun library, exactly as the kit
 // requires. Outside the grader, MAKEFUN_OUTPUT_DIR stands in for /output:
