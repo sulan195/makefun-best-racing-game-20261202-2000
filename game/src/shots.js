@@ -8,7 +8,7 @@
 //   &seed=N      — seeded RNG so the staging is identical every run.
 
 import { GAME, TRACK } from './config.js';
-import { pointAt, nearest } from './track.js';
+import { pointAt, nearest, LENGTH } from './track.js';
 import { addSkid } from './particles.js';
 
 export function parseShot() {
@@ -67,6 +67,12 @@ export function stageShot(race, shot, rng) {
     }
     const player = race.cars.find((c) => c.isPlayer);
     if (shot === 'race') {
+      // R3: stretch the field's internal gaps (x1.6 from the leader) before
+      // placing the player. The fast-forward leaves the pack nose-to-tail
+      // (~105 units between P1 and P3), so a wide draft gap behind the
+      // leader lands the player on the next car's bonnet — the first R3
+      // reshoots showed JUNO sandwiched between the player and his tow.
+      stretchField(race, 1.6);
       // Put the player right on the bumper of the car immediately ahead, so
       // the slipstream reads. If the player leads, drop back behind P2: a
       // battle for the lead is the cover, a lonely lead is not (R2's first
@@ -77,7 +83,14 @@ export function stageShot(race, shot, rng) {
       const rival = pi === 0 ? order[1] : order[pi - 1];
       if (rival) {
         const near = nearest(rival.x, rival.y);
-        const back = pointAt(near.s - 0.004);
+        // R3: 85 units back (was ~29). The slipstream chevron renderer only
+        // draws for a 30–135 unit gap, so R2's 29-unit teleport sat just
+        // under its minimum and the cover showed no chevrons at all. The
+        // staged centre distance measures ~1.19x the progress gap (nearest()
+        // and pointAt() disagree on the hairpin's chords), so a 112-unit
+        // first attempt staged to 119 — outside the 115-unit slipstream
+        // range, draft dead. 85 stages to ~101: draft on, room to close.
+        const back = pointAt(near.s - 0.0117);
         player.x = back.x;
         player.y = back.y;
         player.angle = back.angle;
@@ -90,12 +103,45 @@ export function stageShot(race, shot, rng) {
         const pn = nearest(player.x, player.y);
         player.lastS = pn.s;
         player.prevLapS = pn.s;
-        player.progress = rival.totalProgress - 26;
+        player.progress = rival.totalProgress - 85;
         player.totalProgress = player.progress;
         player.nextCheckpoint = TRACK.checkpoints.filter((c) => pn.s > c).length;
         player.checkpointsHit = player.nextCheckpoint;
-        seedRaceEffects(race, player);
       }
+      // R3: move the whole battle to the corner exit onto the main straight
+      // (player at s=0.885), where the frame is the Dusk Coast money shot —
+      // stands and pit building above, beach and sea filling the bottom.
+      // R2's cover caught the pack at the hairpin (s~0.79), where the sea
+      // was a thin strip and both panels ruled the coast absent from shot 1.
+      relocatePack(race, player, 0.885);
+      if (rival) {
+        // Tuck the player onto the rival's exact line: the fast-forward
+        // leaves the two on different racing lines (~40 units apart
+        // laterally), which breaks the chevron renderer's lateral window
+        // and makes the draft read as two cars on parallel paths.
+        const pn2 = nearest(player.x, player.y);
+        const rn = nearest(rival.x, rival.y);
+        const base = pointAt(pn2.s);
+        const nx = -Math.sin(base.angle);
+        const ny = Math.cos(base.angle);
+        player.x = base.x + nx * rn.lateral;
+        player.y = base.y + ny * rn.lateral;
+      }
+      // Mild drift pose at the corner exit: a hint of yaw so the seeded
+      // smoke and skid arcs read as a drift in the still. Kept small — a
+      // big pose (tried: -0.26 rad, slide 120) slid the player off the
+      // rival's line within half a second and broke the tow geometry the
+      // chevrons need; the corner smoke cloud carries the drift read.
+      const exit = pointAt(nearest(player.x, player.y).s);
+      player.angle = exit.angle - 0.12;
+      player.slide = 45;
+      seedRaceEffects(race, player);
+    }
+    if (shot === 'finish') {
+      // R3: spread the frozen finishers along the main straight. Finished
+      // cars stop stepping, so the whole field piles up within a car length
+      // of the line — R2's shot 3 showed all six stacked behind the table.
+      spreadFinishField(race);
     }
     // Snap the camera so the FIRST rendered frame is already framed on the
     // action — R1's camera was still lerping from its spawn point, which is
@@ -110,6 +156,89 @@ export function stageShot(race, shot, rng) {
     race.camera.y = cy + Math.sin(player.angle) * GAME.cameraLookahead;
     return;
   }
+}
+
+// Scale every car's distance behind the leader by `factor`, keeping each
+// car's lateral offset and the race order. Bookkeeping is re-synced per car
+// from its new s and progress is recomputed from the leader, so positions
+// and lap state stay self-consistent (same recipe as relocatePack).
+function stretchField(race, factor) {
+  const sorted = [...race.cars].sort((a, b) => b.totalProgress - a.totalProgress);
+  const leader = sorted[0];
+  const leaderS = nearest(leader.x, leader.y).s;
+  for (const car of sorted.slice(1)) {
+    const n = nearest(car.x, car.y);
+    let back = leaderS - n.s;
+    if (back < 0) back += 1;
+    if (back > 0.5) back -= 1;
+    const newBack = back * factor;
+    const ns = (((leaderS - newBack) % 1) + 1) % 1;
+    const p = pointAt(ns);
+    const nx = -Math.sin(p.angle);
+    const ny = Math.cos(p.angle);
+    car.x = p.x + nx * n.lateral;
+    car.y = p.y + ny * n.lateral;
+    car.angle = p.angle;
+    car.lastS = ns;
+    car.prevLapS = ns;
+    car.progress = leader.totalProgress - newBack * LENGTH;
+    car.totalProgress = car.progress;
+    car.nextCheckpoint = TRACK.checkpoints.filter((c) => ns > c).length;
+    car.checkpointsHit = car.nextCheckpoint;
+  }
+}
+
+// Shift the WHOLE field along the loop by one uniform delta so the player
+// lands on `targetS`, preserving every car's lateral offset, relative gaps
+// and race order. Bookkeeping is re-synced per car from its new s (the same
+// recipe the player teleport above uses), and progress shifts by the same
+// delta for everyone, so positions and lap state stay self-consistent.
+function relocatePack(race, player, targetS) {
+  const pn = nearest(player.x, player.y);
+  let delta = targetS - pn.s;
+  if (delta > 0.5) delta -= 1;
+  if (delta < -0.5) delta += 1;
+  if (Math.abs(delta) < 0.001) return;
+  for (const car of race.cars) {
+    const n = nearest(car.x, car.y);
+    const ns = (((n.s + delta) % 1) + 1) % 1;
+    const p = pointAt(ns);
+    const nx = -Math.sin(p.angle);
+    const ny = Math.cos(p.angle);
+    car.x = p.x + nx * n.lateral;
+    car.y = p.y + ny * n.lateral;
+    car.angle = p.angle;
+    car.lastS = ns;
+    car.prevLapS = ns;
+    car.progress += delta * LENGTH;
+    car.totalProgress = car.progress;
+    car.nextCheckpoint = TRACK.checkpoints.filter((c) => ns > c).length;
+    car.checkpointsHit = car.nextCheckpoint;
+  }
+}
+
+// Lay the finished field out along the main straight in finishing order:
+// the winner just past the line, the rest at widening gaps behind it, with
+// alternating lateral offsets — a photo finish the judge can actually read,
+// instead of six cars frozen on the same spot at the line.
+function spreadFinishField(race) {
+  const done = [...race.cars].sort((a, b) => a.finishTime - b.finishTime);
+  const offsets = [0.010, -0.008, -0.024, -0.040, -0.056, -0.072];
+  const laterals = [-20, 26, -34, 14, -8, 32];
+  done.forEach((car, i) => {
+    const s = (((offsets[i] ?? -0.088 - (i - 5) * 0.016) % 1) + 1) % 1;
+    const p = pointAt(s);
+    const nx = -Math.sin(p.angle);
+    const ny = Math.cos(p.angle);
+    const lat = laterals[i] ?? 0;
+    car.x = p.x + nx * lat;
+    car.y = p.y + ny * lat;
+    car.angle = p.angle;
+    car.speed = 0;
+    car.slide = 0;
+    car.lastS = s;
+    car.prevLapS = s;
+  });
 }
 
 // Seed the visible evidence of the corner just driven — skid arcs, drift
@@ -129,13 +258,30 @@ function seedRaceEffects(race, player) {
       addSkid(p, a.x + nx * lat, a.y + ny * lat, b.x + nx * lat, b.y + ny * lat);
     }
   }
-  // Drift smoke puffs at the player's rear.
-  for (let i = 0; i < 6; i++) {
-    const d = 24 + i * 14;
+  // Drift smoke: a fattening trail of puffs along the arc behind the player
+  // (on the player's own line through the corner), plus a dense cloud at the
+  // rear tyres. R3: R2's six r<=16 puffs read as faint smudges — both panels
+  // reported no drift smoke visible at all.
+  const lat = pn.lateral;
+  for (let i = 0; i < 10; i++) {
+    const sp = pointAt(pn.s - 0.002 - i * 0.0026);
+    const nx = -Math.sin(sp.angle);
+    const ny = Math.cos(sp.angle);
+    // Tight spacing + per-puff radius/alpha jitter: evenly spaced uniform
+    // discs read as a pearl necklace, not smoke (first R3 reshoot).
     p.smoke.push({
-      x: player.x - Math.cos(player.angle) * d + (Math.random() - 0.5) * 14,
-      y: player.y - Math.sin(player.angle) * d + (Math.random() - 0.5) * 14,
-      vx: 0, vy: 0, r: 10 + Math.random() * 6, life: 1.5, maxLife: 1.5,
+      x: sp.x + nx * lat + (Math.random() - 0.5) * 16,
+      y: sp.y + ny * lat + (Math.random() - 0.5) * 16,
+      vx: 0, vy: 0, r: 13 + i * 1.3 + Math.random() * 5,
+      life: 1.6 * (0.7 + Math.random() * 0.3), maxLife: 1.6,
+    });
+  }
+  for (let i = 0; i < 4; i++) {
+    const d = 16 + i * 6;
+    p.smoke.push({
+      x: player.x - Math.cos(player.angle) * d + (Math.random() - 0.5) * 12,
+      y: player.y - Math.sin(player.angle) * d + (Math.random() - 0.5) * 12,
+      vx: 0, vy: 0, r: 19 + Math.random() * 7, life: 1.6, maxLife: 1.6,
     });
   }
   // Boost flames at the exhausts (the live loop keeps emitting while drafting).

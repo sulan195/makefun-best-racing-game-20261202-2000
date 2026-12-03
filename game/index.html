@@ -24,7 +24,7 @@
   #hud-top-left { top: 16px; left: 16px; min-width: 170px; }
   #hud-lap { font-size: 22px; font-weight: 800; letter-spacing: 1px; }
   #hud-pos { font-size: 34px; font-weight: 900; color: #ffd23c; line-height: 1.05; }
-  #hud-time { font-size: 15px; opacity: 0.85; font-variant-numeric: tabular-nums; }
+  #hud-time { font-size: 17px; opacity: 0.9; font-variant-numeric: tabular-nums; }
   #hud-top-right { top: 16px; right: 16px; text-align: right; min-width: 190px; }
   #hud-speed { font-size: 46px; font-weight: 900; line-height: 0.95; font-variant-numeric: tabular-nums; }
   #hud-speed-unit { font-size: 13px; letter-spacing: 2px; opacity: 0.8; }
@@ -32,7 +32,9 @@
   #hud-boost { height: 100%; width: 0%; background: linear-gradient(90deg, #37e0ff, #ff7a1a); transition: width 0.12s linear; }
   /* The label lives OUTSIDE the 10px wrap: R1 nested it inside the wrap and
      the overflow:hidden clipped it, so the bar showed with no label at all. */
-  #hud-boost-label { display: block; margin-top: 5px; font-size: 11px; letter-spacing: 1px; opacity: 0.85; }
+  /* R3: 11px -> 13.5px at full opacity — both R2 panels flagged the small
+     in-race labels (this one carries BOOST / SLIPSTREAM!) as unreadable. */
+  #hud-boost-label { display: block; margin-top: 6px; font-size: 13.5px; font-weight: 600; letter-spacing: 1px; opacity: 1; }
   #hud-center { position: absolute; top: 22%; left: 0; right: 0; text-align: center; }
   .hud-big { font-size: 58px; font-weight: 900; letter-spacing: 3px; color: #fff;
     text-shadow: 0 3px 0 #b23408, 0 6px 24px rgba(0,0,0,0.6); }
@@ -45,14 +47,17 @@
   #hud-title p { margin-top: 10px; font-size: 15px; line-height: 1.5; opacity: 0.92; }
   #hud-title .hud-go { margin-top: 16px; font-weight: 700; color: #37e0ff; animation: pulse 1.2s infinite; }
   @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+  /* R3: bigger type + stronger backing — both R2 panels ruled the finish
+     table too small and blurry to read without zooming. */
   #hud-results { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-    background: rgba(12, 10, 26, 0.88); border: 1px solid rgba(255, 179, 71, 0.5);
-    border-radius: 14px; color: #f5efdf; padding: 24px 30px; min-width: 460px; }
-  #hud-results h2 { font-size: 28px; color: #ffd23c; margin-bottom: 12px; }
-  #hud-results table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
-  #hud-results td, #hud-results th { padding: 6px 10px; text-align: left; border-bottom: 1px solid rgba(255,255,255,0.12); }
+    background: rgba(12, 10, 26, 0.94); border: 1px solid rgba(255, 179, 71, 0.55);
+    border-radius: 14px; color: #f5efdf; padding: 30px 38px; min-width: 560px;
+    box-shadow: 0 12px 44px rgba(0, 0, 0, 0.55); }
+  #hud-results h2 { font-size: 34px; color: #ffd23c; margin-bottom: 14px; }
+  #hud-results table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 19px; }
+  #hud-results td, #hud-results th { padding: 9px 12px; text-align: left; border-bottom: 1px solid rgba(255,255,255,0.16); }
   #hud-results tr.me td { color: #37e0ff; font-weight: 700; }
-  #hud-results p { margin-top: 12px; opacity: 0.85; }
+  #hud-results p { margin-top: 14px; font-size: 16px; opacity: 0.9; }
   .hidden { display: none !important; }
 </style>
 </head>

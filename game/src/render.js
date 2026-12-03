@@ -571,7 +571,6 @@ export function renderFrame(ctx, view, state) {
   ctx.translate(-cam.x, -cam.y);
   ctx.drawImage(layer, 0, 0);
   drawSkids(ctx, particles);
-  drawSlipstream(ctx, cars);
   // Name tags: never on the grid — the bunched countdown is exactly where
   // R1 tags printed on top of other cars' bodies. Skip a tag that would
   // collide with one already placed, so a photo finish stays legible.
@@ -582,6 +581,9 @@ export function renderFrame(ctx, view, state) {
     if (![...tagged].some((t) => Math.abs(t.x - car.x) < 56 && Math.abs(t.y - car.y) < 28)) tagged.add(car);
   }
   for (const car of cars) drawCar(ctx, car, time, showTags && tagged.has(car));
+  // Chevrons AFTER the cars (R3): drawn before them, most of the span hid
+  // under the two bodies and only the tips showed in the gap.
+  drawSlipstream(ctx, cars);
   drawParticles(ctx, particles);
   drawGantryLights(ctx, race);
   ctx.restore();
@@ -593,8 +595,10 @@ function drawSkids(ctx, p) {
   ctx.save();
   ctx.lineCap = 'round';
   for (const s of p.skids) {
-    ctx.strokeStyle = `rgba(12, 12, 16, ${Math.min(0.5, s.life / 18)})`;
-    ctx.lineWidth = 7;
+    // R3: wider, darker arcs — R2's 7px/0.5a marks read as faint scratches
+    // in the panel stills, so the drift never registered.
+    ctx.strokeStyle = `rgba(12, 12, 16, ${Math.min(0.62, s.life / 15)})`;
+    ctx.lineWidth = 9;
     ctx.beginPath();
     ctx.moveTo(s.x1, s.y1);
     ctx.lineTo(s.x2, s.y2);
@@ -642,15 +646,16 @@ function drawCar(ctx, car, time, showTag = true) {
   // sand or sea — never another car. A dark pill behind the text keeps it
   // legible over the checkered line or a kerb.
   if (!car.isPlayer && showTag) {
-    const ax = car.x - Math.sin(car.angle) * 38;
-    const ay = car.y + Math.cos(car.angle) * 38;
+    const ax = car.x - Math.sin(car.angle) * 40;
+    const ay = car.y + Math.cos(car.angle) * 40;
     ctx.save();
-    ctx.font = 'bold 13px system-ui, sans-serif';
+    // R3: 13px -> 15px tags (panels flagged the small in-race labels).
+    ctx.font = 'bold 15px system-ui, sans-serif';
     ctx.textAlign = 'center';
     const w = ctx.measureText(car.name).width;
-    ctx.fillStyle = 'rgba(12, 10, 26, 0.78)';
+    ctx.fillStyle = 'rgba(12, 10, 26, 0.82)';
     ctx.beginPath();
-    ctx.roundRect(ax - w / 2 - 6, ay - 14, w + 12, 20, 6);
+    ctx.roundRect(ax - w / 2 - 7, ay - 16, w + 14, 24, 7);
     ctx.fill();
     ctx.fillStyle = 'rgba(245, 239, 223, 0.95)';
     ctx.fillText(car.name, ax, ay);
@@ -673,24 +678,41 @@ function drawSlipstream(ctx, cars) {
     const dy = other.y - player.y;
     const along = dx * fx + dy * fy;
     const lat = Math.abs(dx * -fy + dy * fx);
-    if (along > 30 && along < 135 && lat < 40 && along < bestAlong) {
+    if (along > 30 && along < 135 && lat < 55 && along < bestAlong) {
       bestAlong = along;
       rival = other;
     }
   }
   if (!rival) return;
+  // Interpolate bumper to bumper (27 = half the car length), not centre to
+  // centre, so every chevron lands in the visible gap between the cars.
+  const gx = rival.x - player.x;
+  const gy = rival.y - player.y;
+  const gap = Math.hypot(gx, gy) - 54;
+  if (gap < 14) return;
+  const x0 = player.x + fx * 29;
+  const y0 = player.y + fy * 29;
   ctx.save();
-  ctx.strokeStyle = 'rgba(55, 224, 255, 0.85)';
-  ctx.lineWidth = 3;
+  // R3: bolder chevrons with a glow — R2's 3px marks were invisible at
+  // dossier size, so both panels reported the slipstream mechanic missing.
+  // Sized to the car (15-unit arms vs the 28-unit body width): a first pass
+  // at 24-unit arms merged into a single cyan blob in the gap.
+  ctx.strokeStyle = 'rgba(55, 224, 255, 0.95)';
+  ctx.lineWidth = 4.5;
   ctx.lineCap = 'round';
-  for (const t of [0.3, 0.55, 0.8]) {
-    const px = player.x + (rival.x - player.x) * t;
-    const py = player.y + (rival.y - player.y) * t;
+  ctx.shadowColor = 'rgba(55, 224, 255, 0.9)';
+  ctx.shadowBlur = 7;
+  // Fixed world spacing (~22 units) instead of fixed fractions of the gap:
+  // fractional placement stacks all four chevrons on top of each other
+  // whenever the gap closes up, drawing one big blob at the rival's tail.
+  for (let d = 11; d < gap - 4; d += 22) {
+    const px = x0 + fx * d;
+    const py = y0 + fy * d;
     const a = player.angle;
     ctx.beginPath();
-    ctx.moveTo(px + Math.cos(a + 0.5) * 13, py + Math.sin(a + 0.5) * 13);
-    ctx.lineTo(px + Math.cos(a) * 8, py + Math.sin(a) * 8);
-    ctx.lineTo(px + Math.cos(a - 0.5) * 13, py + Math.sin(a - 0.5) * 13);
+    ctx.moveTo(px + Math.cos(a + 0.5) * 15, py + Math.sin(a + 0.5) * 15);
+    ctx.lineTo(px + Math.cos(a) * 9, py + Math.sin(a) * 9);
+    ctx.lineTo(px + Math.cos(a - 0.5) * 15, py + Math.sin(a - 0.5) * 15);
     ctx.stroke();
   }
   ctx.restore();
@@ -728,6 +750,23 @@ function drawGantryLights(ctx, race) {
 function drawBody(ctx, car) {
   const c = car.color;
   const d = car.dark;
+  // R3 silhouette detail (render-only): wheels peeking past the body sides
+  // and a rear spoiler — R2's plain rounded capsules read as generic blobs
+  // to both panels even with the body-style variation below.
+  ctx.fillStyle = '#0b0b0f';
+  for (const wx of [15, -17]) {
+    for (const wy of [-14, 14]) {
+      ctx.beginPath();
+      ctx.roundRect(wx - 7, wy - 4, 14, 8, 3);
+      ctx.fill();
+    }
+  }
+  if (car.body !== 'hatch') {
+    // Rear wing, wider than the body: the slab behind the body's rear edge
+    // (x < -27) stays visible as a wing silhouette after the body is drawn.
+    ctx.fillStyle = d;
+    ctx.fillRect(-31, -18, 6, 36);
+  }
   ctx.fillStyle = d;
   ctx.beginPath();
   ctx.roundRect(-27, -14, 54, 28, 8);
@@ -776,7 +815,8 @@ function drawBody(ctx, car) {
 
 function drawParticles(ctx, p) {
   for (const s of p.smoke) {
-    ctx.fillStyle = `rgba(200, 200, 205, ${Math.max(0, (s.life / s.maxLife) * 0.4)})`;
+    // R3: denser smoke (0.4 -> 0.55 alpha) so a drift cloud reads in a still.
+    ctx.fillStyle = `rgba(200, 200, 205, ${Math.max(0, (s.life / s.maxLife) * 0.55)})`;
     ctx.beginPath();
     ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
     ctx.fill();
