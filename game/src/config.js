@@ -28,7 +28,7 @@ export const GAME = {
   slipstreamAngle: 0.45,
   // Race.
   countdownStepMs: 800,
-  cameraZoom: 0.72,
+  cameraZoom: 0.85,
   cameraLookahead: 90,
 };
 
@@ -72,8 +72,12 @@ export const DRIVERS = [
 // Coastal circuit: a closed loop, clockwise, y-down. Start/finish sits on the long
 // main straight along the sea (bottom edge). Shape: fast sweeper right, S-curves top,
 // tight hairpin top-left, technical left side — a track you remember from one screenshot.
+// The loop STARTS mid-straight ([1600,1900]) so s=0 — the start/finish line and the
+// grid — sits where the road is straight: a checkered band drawn perpendicular to the
+// centreline there spans the asphalt edge to edge instead of floating over grass
+// where the spline bends (R2 fix for the skewed R1 start line). Same closed spline,
+// only the parameter origin moved; LENGTH and all lap logic are unchanged.
 export const TRACK_POINTS = [
-  [700, 1900],
   [1600, 1900],
   [2400, 1850],
   [2950, 1550],
@@ -86,6 +90,7 @@ export const TRACK_POINTS = [
   [480, 850],
   [520, 1350],
   [420, 1750],
+  [700, 1900],
 ];
 
 export const TRACK = {

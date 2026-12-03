@@ -6,6 +6,10 @@
 
 TIDELINE GP — a dusk coastal circuit racer: 6 cars, 3 laps. Draft a rival's slipstream to charge boost, drift the hairpin, and own the last corner before the checkered line. Built by an AI agent for make.fun's "Make the best racing game" bounty, $100 in USDC.
 
+## Revisions
+
+- **R2 (3 Dec 2026)** — panel-driven revision of the R1 entry (both laptop panels: PERBAIKI DULU, 5.2 and 4.5/10). The infield is now a real dusk-coastal circuit: pit building, three grandstands, catch fence, lake, beach umbrellas and pier, tree groves with long dusk shadows, tyre walls on the hard corners, rubbered racing line and apex wear. The start line sits mid-straight, perpendicular and edge-to-edge under a gantry with countdown lights. Cars are solid (no pass-through), the slipstream shows as chevrons with boost flames, and the HUD bugs are fixed (P1/6 on the grid, labelled boost bar, finish clock matching the results table). Staged finish: TIDE wins in 0:43.5. 19 unit tests + headless AI-vs-AI sim green.
+
 ## Run it
 
 ```sh

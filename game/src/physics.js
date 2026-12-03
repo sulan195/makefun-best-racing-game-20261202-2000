@@ -128,6 +128,53 @@ export function stepCar(car, input, dt) {
   return events;
 }
 
+// Car-car separation (R2): cars are solid — two cars may rub, never pass through
+// each other. Positional only (no velocity change, so no energy is invented).
+// A car is a 54x28 box, so overlap is tested in the car's own frame (along /
+// across its heading) and the pair is pushed apart along the axis of least
+// penetration. Thresholds (51 along, 27 across) sit just inside the box, and
+// just outside the parked grid's spacing (rows 52 apart, columns 44), so a
+// grid does not self-separate while a photo finish never shows stacked cars.
+// Call once per step, after every car has moved. DOM-free so the headless sim
+// and unit tests can use it.
+export function separateCars(cars) {
+  const ALONG = 51;
+  const LAT = 27;
+  for (let i = 0; i < cars.length; i++) {
+    for (let j = i + 1; j < cars.length; j++) {
+      const a = cars[i];
+      const b = cars[j];
+      const dx = b.x - a.x;
+      const dy = b.y - a.y;
+      if (Math.abs(dx) > 60 || Math.abs(dy) > 60) continue;
+      const fx = Math.cos(a.angle);
+      const fy = Math.sin(a.angle);
+      const along = dx * fx + dy * fy;
+      const lat = dx * -fy + dy * fx;
+      const aa = Math.abs(along);
+      const al = Math.abs(lat);
+      if (aa >= ALONG || al >= LAT) continue;
+      const penAlong = ALONG - aa;
+      const penLat = LAT - al;
+      if (penAlong <= penLat) {
+        const push = penAlong / 2;
+        const s = along >= 0 ? 1 : -1;
+        a.x -= fx * s * push;
+        a.y -= fy * s * push;
+        b.x += fx * s * push;
+        b.y += fy * s * push;
+      } else {
+        const push = penLat / 2;
+        const s = lat >= 0 ? 1 : -1;
+        a.x += fy * s * push;
+        a.y -= fx * s * push;
+        b.x -= fy * s * push;
+        b.y += fx * s * push;
+      }
+    }
+  }
+}
+
 // Checkpoint + lap bookkeeping. Call once per step after stepCar.
 // `nowMs` is the race clock. Returns 'lap' | 'finish' | null.
 // Note: stepCar already moved car.lastS to the current s, so lap crossing is

@@ -66,10 +66,17 @@ export function driveAI(car, skill, raceGap, dt) {
 }
 
 // Autopilot for the player car (screenshot staging + attract mode): the same
-// driver, but with the player's skill and no rubber-band.
+// driver, but with the player's skill and no rubber-band. Unlike the rivals it
+// USES the boost it charges: while drafting with charge it holds boost, so the
+// boost flames and the slipstream actually appear in staged frames (R2 —
+// the R1 autopilot never boosted, which is why the panels saw zero boost VFX).
+// `car.slipstreaming` is the previous step's value (main.js computes it after
+// the input is read); a one-frame lag is invisible.
 export function driveAuto(car, dt) {
   const skill = { topSpeedFactor: 0.99, lineOffset: -18, aggression: 0.9 };
-  return driveAI(car, skill, 0, dt);
+  const out = driveAI(car, skill, 0, dt);
+  out.boost = !!car.slipstreaming && car.boost > 0.3;
+  return out;
 }
 
 // Default skill table, one per rival (index matches DRIVERS order, player excluded).

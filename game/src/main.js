@@ -3,7 +3,7 @@
 
 import { GAME, DRIVERS, TRACK, clamp } from './config.js';
 import { gridSlot, nearest, pointAt, LENGTH } from './track.js';
-import { createCar, stepCar, updateLap } from './physics.js';
+import { createCar, stepCar, updateLap, separateCars } from './physics.js';
 import { driveAI, driveAuto, skillFor } from './ai.js';
 import {
   createParticles, emitSmoke, emitSparks, emitFlame, emitSpeedLine,
@@ -13,9 +13,9 @@ import {
   createAudio, ensureAudio, setEngine, setSkid,
   beepCountdown, beepBoost, fanfare, toggleMute,
 } from './audio.js';
-import { createHud, updateHud, showCenter, hideCenter, showLights, showGo, showResults, hideResults, fmtTime } from './hud.js';
+import { createHud, updateHud, showCenter, hideCenter, showResults, hideResults, fmtTime } from './hud.js';
 import { createInput, readDriveInput, consumeFlag } from './input.js';
-import { renderFrame } from './render.js';
+import { renderFrame, WORLD_W, WORLD_H } from './render.js';
 import { parseShot, stageShot } from './shots.js';
 import { mulberry32 } from './config.js';
 
@@ -45,7 +45,10 @@ export function createRace(canvas, hudRoot, opts = {}) {
     messageAt: 0,
     lastTime: 0,
     shake: 0,
+    resultsFinal: false, // set once the results table shows every finisher
   };
+  // Exposed for screenshot staging (shots.js seeds particles for the cover).
+  race.particles = particles;
 
   function reset() {
     race.cars = DRIVERS.map((driver, i) => {
@@ -59,10 +62,14 @@ export function createRace(canvas, hudRoot, opts = {}) {
       return car;
     });
     race.skills = race.cars.map((car, i) => (car.isPlayer ? null : skillFor(i - 1, rng)));
+    // Grid order: the player starts on the front row (grid slot 0), so the
+    // opening position is P1/6 — R1 showed P6/6 because the HUD was never
+    // updated during the countdown and the markup hardcoded P6/6.
     race.positions = [...race.cars];
     race.phase = 'title';
     race.clock = 0;
     race.countdownStep = 0;
+    race.resultsFinal = false;
     race.auto = !!opts.auto;
     particles.smoke.length = 0;
     particles.sparks.length = 0;
@@ -110,11 +117,16 @@ export function createRace(canvas, hudRoot, opts = {}) {
     race.countdownElapsed = 0;
     race.countdownStep = 0;
     hud.title.classList.add('hidden');
-    showLights(hud, 0);
     beepCountdown(audio, false);
   }
 
   function step(dt, silent = false) {
+    // The clock runs while racing AND through a silent fast-forward — the
+    // rivals need the advancing clock for their own finish times, or the
+    // staged table shows identical totals for all six cars (R2's first
+    // reshoot: every row 0:43.5). The HUD never shows the raw clock after
+    // the player finishes — updateHud displays the player's frozen
+    // finishTime instead, so HUD and table always agree.
     if (race.phase === 'racing' || silent) {
       race.clock += dt * 1000;
     }
@@ -147,7 +159,10 @@ export function createRace(canvas, hudRoot, opts = {}) {
       const lapEvent = updateLap(car, race.clock);
       // Lap/finish transitions are state, not effects: they run even during
       // a silent fast-forward, so a staged finish shows its results table.
-      if (lapEvent === 'lap' && car.isPlayer) {
+      // The centre banner, though, is a live effect: during a silent
+      // fast-forward it schedules its own hide 1.6 s later, so the banner
+      // was still up over the cars when the burst captured the cover.
+      if (lapEvent === 'lap' && car.isPlayer && !silent) {
         const lapNo = Math.min(car.lap, GAME.laps);
         showCenter(hud, lapNo === GAME.laps ? 'FINAL LAP' : `LAP ${lapNo}/${GAME.laps}`, lapNo === GAME.laps ? 'Make it count.' : `Best ${fmtTime(Math.min(...car.lapTimes))}`);
         setTimeout(() => { hideCenter(hud); }, 1600);
@@ -175,18 +190,38 @@ export function createRace(canvas, hudRoot, opts = {}) {
         }
       }
     }
+    // Cars are solid: separate any pair that overlapped this step (R2 — R1
+    // let cars pass straight through each other, including at the finish).
+    separateCars(race.cars);
+    // Once every car has finished, re-render the results table with final
+    // totals for the whole field (the table drawn at the player's finish
+    // shows unfinished rivals as "LAP 3/3"). Live this never fires — the loop
+    // stops stepping once the player finishes — but a staged fast-forward
+    // keeps stepping, so the staged finish table is complete.
+    if (race.phase === 'finished' && !race.resultsFinal && race.cars.every((c) => c.finished)) {
+      race.resultsFinal = true;
+      sortPositions();
+      showResults(hud, race);
+    }
     if (!silent) {
       sortPositions();
       updateParticles(particles, dt);
-      // Speed lines at the screen edge when the player is flat out.
+      // Speed lines at the screen edge when the player is flat out — but
+      // only when the streak lands near the road. R1 spawned them at random
+      // offsets, so stray white streaks floated on the grass and read as
+      // artifacts in the screenshots.
       if (player && Math.abs(player.speed) > 400 && Math.random() < 0.5) {
         const a = player.angle + (Math.random() - 0.5) * 2.4;
-        emitSpeedLine(particles, player.x + Math.cos(a) * 420, player.y + Math.sin(a) * 420, player.angle);
+        const lx = player.x + Math.cos(a) * 420;
+        const ly = player.y + Math.sin(a) * 420;
+        if (Math.abs(nearest(lx, ly).lateral) < TRACK.halfWidth + 40) {
+          emitSpeedLine(particles, lx, ly, player.angle);
+        }
       }
     }
   }
 
-  function updateCamera(dt) {
+  function updateCamera(dt, viewW, viewH) {
     const player = race.cars.find((c) => c.isPlayer);
     if (!player) return;
     const look = GAME.cameraLookahead;
@@ -201,6 +236,12 @@ export function createRace(canvas, hudRoot, opts = {}) {
       race.shake *= Math.max(0, 1 - dt * 6);
       if (race.shake < 0.3) race.shake = 0;
     }
+    // Keep the viewport inside the world: R2's cover showed a dark void
+    // strip where the camera looked past the world's west edge.
+    const hw = viewW / 2 / race.camera.zoom;
+    const hh = viewH / 2 / race.camera.zoom;
+    if (hw * 2 < WORLD_W) race.camera.x = clamp(race.camera.x, hw, WORLD_W - hw);
+    if (hh * 2 < WORLD_H) race.camera.y = clamp(race.camera.y, hh, WORLD_H - hh);
   }
 
   function frame(now) {
@@ -238,28 +279,28 @@ export function createRace(canvas, hudRoot, opts = {}) {
       const stepNo = Math.floor(elapsed / GAME.countdownStepMs);
       if (stepNo !== race.countdownStep && stepNo <= 3) {
         race.countdownStep = stepNo;
-        showLights(hud, stepNo);
         if (stepNo < 3) beepCountdown(audio, false);
       }
       if (elapsed >= GAME.countdownStepMs * 3) {
         race.phase = 'racing';
         race.clock = 0;
         for (const car of race.cars) car.lapStart = 0;
-        showGo(hud);
         beepCountdown(audio, true);
         hideCenter(hud);
       }
     }
     if (race.phase === 'racing') step(dt);
     if (race.phase === 'racing' || race.phase === 'countdown' || race.phase === 'finished') {
-      updateCamera(dt);
+      updateCamera(dt, canvas.width, canvas.height);
     }
     const player = race.cars.find((c) => c.isPlayer);
     if (player) {
       setEngine(audio, Math.abs(player.speed) / GAME.carTopSpeed, player.boosting, race.phase === 'racing');
       setSkid(audio, player.drifting && race.phase === 'racing');
     }
-    if (race.phase === 'racing' || race.phase === 'finished') updateHud(hud, race);
+    // The HUD also updates during the countdown: the staged start shot must
+    // show the grid position (P1/6), not the markup's static default.
+    if (race.phase === 'racing' || race.phase === 'finished' || race.phase === 'countdown') updateHud(hud, race);
     renderFrame(ctx, { width: canvas.width, height: canvas.height }, {
       cars: race.cars, particles, race, time: now / 1000, camera: race.camera, seed,
     });
@@ -278,10 +319,9 @@ export function createRace(canvas, hudRoot, opts = {}) {
     race.auto = race.auto || parseShot().auto;
     stageShot(race, race.shot, rng);
     // Staged shots never show the title screen — the shot IS the frame.
+    // (The start shot is staged mid-countdown with two red gantry lamps lit;
+    // the lights are drawn on the canvas gantry by renderFrame.)
     hud.title.classList.add('hidden');
-    // The start shot is staged mid-countdown: light the two red lamps now so
-    // the first rendered frame already shows them.
-    if (race.shot === 'start') showLights(hud, 2);
     if (race.phase === 'title') startCountdown();
   }
   race.lastTime = performance.now();

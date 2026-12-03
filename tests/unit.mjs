@@ -4,8 +4,8 @@
 
 import assert from 'node:assert/strict';
 import { pointAt, nearest, LENGTH, selfIntersectionGap, gridSlot } from '../game/src/track.js';
-import { createCar, stepCar, updateLap } from '../game/src/physics.js';
-import { driveAI, skillFor } from '../game/src/ai.js';
+import { createCar, stepCar, updateLap, separateCars } from '../game/src/physics.js';
+import { driveAI, driveAuto, skillFor } from '../game/src/ai.js';
 import { DRIVERS, TRACK, mulberry32 } from '../game/src/config.js';
 
 let passed = 0;
@@ -44,6 +44,14 @@ check('nearest() round-trips: pointAt(s) is nearest to itself', () => {
 check('track does not cross itself (gap > 2x width)', () => {
   const gap = selfIntersectionGap();
   assert.ok(gap > TRACK.width * 2, `gap=${gap}`);
+});
+check('start/finish sits on a straight: line is perpendicular and on asphalt', () => {
+  const p = pointAt(0);
+  // R2: s=0 moved mid-straight so the checkered band spans the road edge to
+  // edge instead of floating over grass where the spline bends (R1: ~7 deg).
+  assert.ok(Math.abs(p.angle) < 0.06, `start heading=${p.angle} rad`);
+  assert.ok(p.curvature < 0.0015, `start curvature=${p.curvature}`);
+  assert.ok(Math.abs(p.y - 1900) < 5, `start y=${p.y}`);
 });
 check('grid slots sit on the track, behind the line', () => {
   for (let i = 0; i < 6; i++) {
@@ -100,8 +108,17 @@ check('off-track terminal speed is far below on-track', () => {
   for (let i = 0; i < 100; i++) stepCar(car, input, 1 / 60);
   const onTrack = car.speed;
   assert.ok(onTrack > 400, `on-track=${onTrack}`);
-  // Teleport the car deep into the sand and keep flooring it.
-  const p = pointAt(0.5);
+  // Teleport the car deep off-track at a CURVY spot and keep flooring it:
+  // driving straight while the road bends away keeps the car scraping the
+  // wall (speed penalty) and in the heavy off-track drag. (A fixed s=0.5
+  // stopped working when R2 moved the start line — the new s=0.5 is a
+  // straight, where the wall clamp rides the car along at full speed.)
+  let p = null;
+  for (let i = 0; i < 200; i++) {
+    const q = pointAt(i / 200);
+    if (q.curvature > 0.004) { p = q; break; }
+  }
+  assert.ok(p, 'no high-curvature spot found');
   car.x = p.x - Math.sin(p.angle) * 160;
   car.y = p.y + Math.cos(p.angle) * 160;
   car.speed = 0;
@@ -155,6 +172,56 @@ check('AI drives a full lap without getting stuck', () => {
   }
   assert.ok(car.lap > 1, `lap=${car.lap} after 90s`);
   assert.ok(maxStuck < 120, `stuck frames=${maxStuck}`);
+});
+check('separateCars pushes overlapping cars apart without touching speed', () => {
+  const a = freshCar();
+  const b = freshCar();
+  b.x = a.x + 10;
+  b.y = a.y + 5;
+  a.speed = 300;
+  b.speed = 250;
+  separateCars([a, b]);
+  // Box test in a's frame: no longer overlapping (|along| >= 51 or |lat| >= 27).
+  const fx = Math.cos(a.angle);
+  const fy = Math.sin(a.angle);
+  const along = (b.x - a.x) * fx + (b.y - a.y) * fy;
+  const lat = (b.x - a.x) * -fy + (b.y - a.y) * fx;
+  assert.ok(Math.abs(along) >= 51 - 1e-6 || Math.abs(lat) >= 27 - 1e-6, `along=${along} lat=${lat}`);
+  assert.equal(a.speed, 300);
+  assert.equal(b.speed, 250);
+  assert.ok(Number.isFinite(a.x) && Number.isFinite(b.y), 'no NaN');
+});
+check('separateCars splits exactly coincident cars deterministically', () => {
+  const a = freshCar();
+  const b = freshCar();
+  separateCars([a, b]);
+  const d = Math.hypot(b.x - a.x, b.y - a.y);
+  assert.ok(d >= 26.9, `coincident split to ${d}`);
+  separateCars([a, b]);
+  const d2 = Math.hypot(b.x - a.x, b.y - a.y);
+  assert.ok(Math.abs(d2 - d) < 1e-9, 'second call is a no-op');
+});
+check('separateCars leaves a parked grid alone (columns are exactly 44 apart)', () => {
+  const cars = DRIVERS.map((driver, i) => {
+    const slot = gridSlot(i);
+    return createCar(driver, slot);
+  });
+  const before = cars.map((c) => [c.x, c.y]);
+  separateCars(cars);
+  cars.forEach((c, i) => {
+    assert.ok(Math.abs(c.x - before[i][0]) < 1e-9 && Math.abs(c.y - before[i][1]) < 1e-9, `grid car ${i} moved`);
+  });
+});
+check('driveAuto uses boost while drafting with charge', () => {
+  const car = freshCar();
+  car.slipstreaming = true;
+  car.boost = 0.62;
+  assert.equal(driveAuto(car, 1 / 60).boost, true);
+  car.slipstreaming = false;
+  assert.equal(driveAuto(car, 1 / 60).boost, false);
+  car.slipstreaming = true;
+  car.boost = 0.1;
+  assert.equal(driveAuto(car, 1 / 60).boost, false);
 });
 check('AI brakes for the hairpin (speed drops in high-curvature zones)', () => {
   const car = freshCar();

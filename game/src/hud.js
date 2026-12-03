@@ -10,16 +10,16 @@ export function createHud(root) {
   root.innerHTML = `
   <div id="hud-top-left" class="hud-panel">
     <div id="hud-lap">LAP 1/${GAME.laps}</div>
-    <div id="hud-pos">P6/6</div>
+    <div id="hud-pos">P1/6</div>
     <div id="hud-time">0:00.0</div>
   </div>
   <div id="hud-top-right" class="hud-panel">
     <div id="hud-speed">0</div>
     <div id="hud-speed-unit">km/h</div>
-    <div id="hud-boost-wrap"><div id="hud-boost"></div><span id="hud-boost-label">BOOST — hold SHIFT in a slipstream</span></div>
+    <div id="hud-boost-wrap"><div id="hud-boost"></div></div>
+    <span id="hud-boost-label">BOOST — hold SHIFT in a slipstream</span>
   </div>
   <div id="hud-center"></div>
-  <div id="hud-lights"></div>
   <div id="hud-results" class="hidden"></div>
   <div id="hud-title" class="hud-panel">
     <h1>TIDELINE GP</h1>
@@ -35,7 +35,6 @@ export function createHud(root) {
     boost: root.querySelector('#hud-boost'),
     boostLabel: root.querySelector('#hud-boost-label'),
     center: root.querySelector('#hud-center'),
-    lights: root.querySelector('#hud-lights'),
     results: root.querySelector('#hud-results'),
     title: root.querySelector('#hud-title'),
   };
@@ -56,8 +55,14 @@ export function updateHud(hud, race) {
   hud.lap.textContent = player.finished ? 'FINISH' : `LAP ${Math.min(player.lap, GAME.laps)}/${GAME.laps}`;
   hud.pos.textContent = `P${pos}/6`;
   hud.pos.style.color = pos === 1 ? '#ffd23c' : '#f5efdf';
-  hud.time.textContent = fmtTime(race.clock);
-  hud.speed.textContent = String(Math.round(Math.abs(player.speed) * SPEED_KMH));
+  // Once finished, the HUD clock is the player's finish time — the race clock
+  // keeps running behind it for the rivals' finish times (staged table), so
+  // showing the raw clock here would drift past the table total (R1: 0:44.0
+  // vs 0:43.6; R2's first attempt: identical 0:43.5 for all six cars).
+  hud.time.textContent = fmtTime(player.finished ? player.finishTime : race.clock);
+  // A finished car is stopped: the speedometer must read 0, not the speed
+  // it carried across the line (R1 showed 224 km/h at FINISH).
+  hud.speed.textContent = race.phase === 'finished' ? '0' : String(Math.round(Math.abs(player.speed) * SPEED_KMH));
   hud.boost.style.width = `${Math.round(player.boost * 100)}%`;
   hud.boostLabel.textContent = player.boost > 0.98
     ? 'BOOST READY — hold SHIFT'
@@ -72,15 +77,6 @@ export function showCenter(hud, text, sub = '') {
 export function hideCenter(hud) {
   hud.center.classList.add('hidden');
   hud.center.innerHTML = '';
-}
-
-export function showLights(hud, lit) {
-  hud.lights.innerHTML = [0, 1, 2].map((i) => `<span class="light ${i < lit ? 'on' : ''}"></span>`).join('');
-}
-
-export function showGo(hud) {
-  hud.lights.innerHTML = [0, 1, 2].map(() => '<span class="light go"></span>').join('');
-  setTimeout(() => { hud.lights.innerHTML = ''; }, 900);
 }
 
 export function showResults(hud, race) {

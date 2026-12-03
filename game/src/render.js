@@ -3,10 +3,10 @@
 // draws that layer, then skid marks, cars, particles, minimap and vignette.
 
 import { PALETTE, TRACK, GAME } from './config.js';
-import { edgePolylines, pointAt, SAMPLE_COUNT } from './track.js';
+import { edgePolylines, pointAt, nearest, SAMPLE_COUNT } from './track.js';
 
-const WORLD_W = 3600;
-const WORLD_H = 2400;
+export const WORLD_W = 3600;
+export const WORLD_H = 2400;
 
 let staticLayer = null;
 let staticSeed = 0;
@@ -54,21 +54,26 @@ export function buildStaticLayer(seed = 7) {
   const rnd = rng01(seed);
   const { outer, inner, samples } = edgePolylines();
 
-  // Base: dusk grass, then the sea band along the bottom (the coast).
+  // Base: dusk grass, warmed by a low sun in the west (shadows point east).
   ctx.fillStyle = PALETTE.grass;
   ctx.fillRect(0, 0, WORLD_W, WORLD_H);
-  const sea = ctx.createLinearGradient(0, 1980, 0, WORLD_H);
+  const dusk = ctx.createRadialGradient(150, 1100, 100, 150, 1100, 2100);
+  dusk.addColorStop(0, 'rgba(255, 140, 50, 0.20)');
+  dusk.addColorStop(1, 'rgba(255, 140, 50, 0)');
+  ctx.fillStyle = dusk;
+  ctx.fillRect(0, 0, WORLD_W, WORLD_H);
+  // Sea along the bottom (the coast) + sand beach.
+  const sea = ctx.createLinearGradient(0, 2010, 0, WORLD_H);
   sea.addColorStop(0, PALETTE.seaShallow);
   sea.addColorStop(1, PALETTE.seaDeep);
   ctx.fillStyle = sea;
-  ctx.fillRect(0, 1980, WORLD_W, WORLD_H - 1980);
-  // Sand beach between the track and the sea.
+  ctx.fillRect(0, 2010, WORLD_W, WORLD_H - 2010);
   ctx.fillStyle = PALETTE.sand;
-  ctx.fillRect(0, 1930, WORLD_W, 60);
-  // Animated-looking wave lines (static, but broken into dashes).
+  ctx.fillRect(0, 1930, WORLD_W, 80);
+  // Wave lines.
   ctx.strokeStyle = 'rgba(255,255,255,0.16)';
   ctx.lineWidth = 3;
-  for (let y = 2010; y < WORLD_H; y += 46) {
+  for (let y = 2040; y < WORLD_H; y += 46) {
     ctx.beginPath();
     for (let x = 0; x < WORLD_W; x += 90) {
       const wob = Math.sin(x * 0.01 + y) * 8;
@@ -77,6 +82,8 @@ export function buildStaticLayer(seed = 7) {
     }
     ctx.stroke();
   }
+  // Beach umbrellas + a wooden pier — the coast reads as a place, not a band.
+  drawBeach(ctx, rnd);
   // Grass speckle (noise texture so the ground is not flat colour).
   for (let i = 0; i < 5200; i++) {
     const x = rnd() * WORLD_W;
@@ -86,6 +93,9 @@ export function buildStaticLayer(seed = 7) {
     ctx.fillRect(x, y, 3 + rnd() * 5, 3 + rnd() * 5);
   }
   ctx.globalAlpha = 1;
+  // Infield lake + access road + paddock apron (inside the loop, off the track).
+  drawLake(ctx, 1650, 1050, 170, rnd);
+  drawAccessRoad(ctx);
 
   // Asphalt: fill the loop as a RING (outer edge + inner edge as a hole),
   // so the infield stays grass — never fill the whole enclosed area.
@@ -104,6 +114,18 @@ export function buildStaticLayer(seed = 7) {
     ctx.fillRect(s.x + Math.cos(a) * r, s.y + Math.sin(a) * r, 4, 4);
   }
   ctx.globalAlpha = 1;
+  // Rubbered racing line: a darker band down the centreline where tyres run.
+  ctx.strokeStyle = 'rgba(8, 8, 12, 0.16)';
+  ctx.lineWidth = 46;
+  ctx.beginPath();
+  ctx.moveTo(samples[0].x, samples[0].y);
+  for (const s of samples) ctx.lineTo(s.x, s.y);
+  ctx.closePath();
+  ctx.stroke();
+  // R2 FIX — the missing restore(): R1 never restored after this clip, so
+  // every grandstand, tree and tyre stack drawn afterwards was clipped to the
+  // asphalt ring and never appeared — the root cause of the empty infield.
+  ctx.restore();
   // Centre dashes (broken yellow line the driver follows).
   ctx.strokeStyle = PALETTE.centerLine;
   ctx.lineWidth = 4;
@@ -143,55 +165,381 @@ export function buildStaticLayer(seed = 7) {
     ctx.fillRect(-14, -8, 28, 16);
     ctx.restore();
   }
-  // Start/finish: checkered band across the track.
-  const start = pointAt(0);
-  ctx.save();
-  ctx.translate(start.x, start.y);
-  ctx.rotate(start.angle);
-  for (let r = 0; r < 2; r++) {
-    for (let col = -5; col < 5; col++) {
-      ctx.fillStyle = (r + col) % 2 === 0 ? '#111' : '#fff';
-      ctx.fillRect(col * 15, -TRACK.halfWidth + r * 14, 15, 14);
-    }
+  // Apex wear: dark rubber patches on the racing line through the hard corners.
+  for (let i = 0; i < samples.length; i += 3) {
+    const s = samples[i];
+    if (s.curvature < 0.003) continue;
+    ctx.save();
+    ctx.translate(s.x, s.y);
+    ctx.rotate(s.angle);
+    ctx.fillStyle = 'rgba(8, 8, 12, 0.20)';
+    ctx.beginPath();
+    ctx.ellipse(0, 0, 30, 12, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
   }
-  ctx.restore();
-  // Grandstands along the main straight (crowd dots) + trees + tyre stacks.
-  drawGrandstand(ctx, 950, 1690, 340, 46, rnd);
-  drawGrandstand(ctx, 1450, 1690, 340, 46, rnd);
-  drawGrandstand(ctx, 2050, 1680, 300, 46, rnd);
-  for (let i = 0; i < 46; i++) {
-    const x = 120 + rnd() * 3200;
-    const y = 120 + rnd() * 1750;
-    if (Math.abs(y - 1900) < 220) continue;
-    drawTree(ctx, x, y, 16 + rnd() * 14);
-  }
-  for (let i = 0; i < 14; i++) {
-    const s = samples[(rnd() * samples.length) | 0];
-    const a = rnd() * Math.PI * 2;
-    drawTyres(ctx, s.x + Math.cos(a) * (TRACK.halfWidth + 60), s.y + Math.sin(a) * (TRACK.halfWidth + 60));
-  }
+  // Start/finish: checkered band + gantry (edge to edge, perpendicular).
+  drawStartLine(ctx);
+  drawGantry(ctx);
+  // Pit complex + grandstands along the main straight, catch fence + flags.
+  drawPitBuilding(ctx, 1050, 1550, 1200, 70, rnd);
+  drawGrandstand(ctx, 950, 1660, 420, 64, rnd);
+  drawGrandstand(ctx, 1450, 1660, 420, 64, rnd);
+  drawGrandstand(ctx, 1950, 1660, 420, 64, rnd);
+  drawFence(ctx);
+  // Tree groves with long dusk shadows — every tree checked against the track,
+  // so none can clip a kerb (R1 artifact).
+  drawGroves(ctx, rnd);
+  // Tyre walls on the outside of the three hardest corners (not random stacks).
+  drawTyreWalls(ctx, samples);
+  // Faint warm wash over the whole world: dusk light, not paint.
+  const wash = ctx.createLinearGradient(0, 0, WORLD_W, 0);
+  wash.addColorStop(0, 'rgba(255, 140, 50, 0.06)');
+  wash.addColorStop(0.6, 'rgba(255, 140, 50, 0)');
+  wash.addColorStop(1, 'rgba(30, 40, 90, 0.05)');
+  ctx.fillStyle = wash;
+  ctx.fillRect(0, 0, WORLD_W, WORLD_H);
   staticLayer = c;
   return c;
 }
 
-function drawGrandstand(ctx, x, y, w, h, rnd) {
-  ctx.fillStyle = '#241d33';
-  ctx.fillRect(x, y, w, h);
-  ctx.fillStyle = '#3a2f52';
-  ctx.fillRect(x, y, w, 10);
-  const cols = ['#ff5a1f', '#2fd4c4', '#ffd23c', '#b46bff', '#f2f0e4', '#ff4d8d'];
-  for (let i = 0; i < w / 9; i++) {
-    for (let r = 0; r < 3; r++) {
-      ctx.fillStyle = cols[(rnd() * cols.length) | 0];
-      ctx.fillRect(x + 6 + i * 9, y + 14 + r * 10, 5, 5);
+// Start/finish: checkered band drawn as quads between the track's real edges at
+// s=0, so it spans the asphalt exactly edge to edge and sits perpendicular to
+// the centreline there — never skewed, never floating on grass.
+function drawStartLine(ctx) {
+  const start = pointAt(0);
+  const nx = -Math.sin(start.angle);
+  const ny = Math.cos(start.angle);
+  const tx = Math.cos(start.angle);
+  const ty = Math.sin(start.angle);
+  for (let r = 0; r < 2; r++) {
+    for (let col = 0; col < 10; col++) {
+      const a0 = -TRACK.halfWidth + col * 15;
+      const a1 = a0 + 15;
+      const b0 = r === 0 ? -14 : 0;
+      const b1 = b0 + 14;
+      ctx.fillStyle = (r + col) % 2 === 0 ? '#111' : '#fff';
+      ctx.beginPath();
+      ctx.moveTo(start.x + nx * a0 + tx * b0, start.y + ny * a0 + ty * b0);
+      ctx.lineTo(start.x + nx * a1 + tx * b0, start.y + ny * a1 + ty * b0);
+      ctx.lineTo(start.x + nx * a1 + tx * b1, start.y + ny * a1 + ty * b1);
+      ctx.lineTo(start.x + nx * a0 + tx * b1, start.y + ny * a0 + ty * b1);
+      ctx.closePath();
+      ctx.fill();
     }
   }
 }
 
-function drawTree(ctx, x, y, r) {
+// Start gantry: posts at both edges + a truss beam just behind the line.
+// The countdown lights are drawn dynamically on this beam in renderFrame.
+function drawGantry(ctx) {
+  const start = pointAt(0);
+  const nx = -Math.sin(start.angle);
+  const ny = Math.cos(start.angle);
+  const tx = Math.cos(start.angle);
+  const ty = Math.sin(start.angle);
+  // Posts (with long east shadows) at the track edges, beam across at b=-27.
+  for (const side of [-1, 1]) {
+    const px = start.x + nx * side * (TRACK.halfWidth + 16);
+    const py = start.y + ny * side * (TRACK.halfWidth + 16);
+    ctx.fillStyle = 'rgba(0,0,0,0.3)';
+    ctx.fillRect(px + 6, py - 6, 26, 14);
+    ctx.fillStyle = '#1a1426';
+    ctx.fillRect(px - 8, py - 8, 16, 16);
+    ctx.fillStyle = '#ffb347';
+    ctx.fillRect(px - 8, py - 8, 16, 4);
+  }
+  const b0 = -34;
+  const b1 = -20;
+  ctx.fillStyle = '#1a1426';
+  ctx.beginPath();
+  ctx.moveTo(start.x + nx * -TRACK.halfWidth + tx * b0, start.y + ny * -TRACK.halfWidth + ty * b0);
+  ctx.lineTo(start.x + nx * TRACK.halfWidth + tx * b0, start.y + ny * TRACK.halfWidth + ty * b0);
+  ctx.lineTo(start.x + nx * TRACK.halfWidth + tx * b1, start.y + ny * TRACK.halfWidth + ty * b1);
+  ctx.lineTo(start.x + nx * -TRACK.halfWidth + tx * b1, start.y + ny * -TRACK.halfWidth + ty * b1);
+  ctx.closePath();
+  ctx.fill();
+  // Truss diagonals + amber edge dots on the beam.
+  ctx.strokeStyle = 'rgba(255, 179, 71, 0.7)';
+  ctx.lineWidth = 2;
+  for (let a = -TRACK.halfWidth + 10; a < TRACK.halfWidth - 10; a += 20) {
+    ctx.beginPath();
+    ctx.moveTo(start.x + nx * a + tx * b0, start.y + ny * a + ty * b0);
+    ctx.lineTo(start.x + nx * (a + 14) + tx * b1, start.y + ny * (a + 14) + ty * b1);
+    ctx.stroke();
+  }
+}
+
+// Countdown light positions on the gantry beam (world space). renderFrame
+// draws the lit/unlit circles here so the lights sit ON the gantry.
+export function gantryLightPos(index) {
+  const start = pointAt(0);
+  const nx = -Math.sin(start.angle);
+  const ny = Math.cos(start.angle);
+  const tx = Math.cos(start.angle);
+  const ty = Math.sin(start.angle);
+  const a = (index - 1) * 44;
+  const b = -27;
+  return { x: start.x + nx * a + tx * b, y: start.y + ny * a + ty * b };
+}
+
+function drawBeach(ctx, rnd) {
+  const cols = ['#ff5a1f', '#2fd4c4', '#ffd23c', '#b46bff', '#ff4d8d'];
+  for (let x = 260; x < 3400; x += 240) {
+    const ux = x + (rnd() - 0.5) * 60;
+    const uy = 2002 + (rnd() - 0.5) * 8;
+    ctx.fillStyle = 'rgba(0,0,0,0.25)';
+    ctx.beginPath();
+    ctx.ellipse(ux + 8, uy + 4, 14, 5, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.strokeStyle = '#6b4a26';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(ux, uy);
+    ctx.lineTo(ux, uy - 16);
+    ctx.stroke();
+    ctx.fillStyle = cols[(rnd() * cols.length) | 0];
+    ctx.beginPath();
+    ctx.arc(ux, uy - 16, 13, Math.PI, 0);
+    ctx.fill();
+  }
+  // Wooden pier jutting into the sea at the east end of the beach.
+  ctx.fillStyle = '#7a5a34';
+  ctx.fillRect(2860, 2010, 44, 220);
+  ctx.strokeStyle = 'rgba(0,0,0,0.35)';
+  ctx.lineWidth = 2;
+  for (let y = 2020; y < 2230; y += 18) {
+    ctx.beginPath();
+    ctx.moveTo(2860, y);
+    ctx.lineTo(2904, y);
+    ctx.stroke();
+  }
+  ctx.fillStyle = '#5d4326';
+  ctx.fillRect(2852, 2218, 60, 18);
+}
+
+function drawLake(ctx, cx, cy, r, rnd) {
+  ctx.fillStyle = PALETTE.sand;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r + 8, 0, Math.PI * 2);
+  ctx.fill();
+  const g = ctx.createRadialGradient(cx, cy, r * 0.2, cx, cy, r);
+  g.addColorStop(0, '#2a6a8a');
+  g.addColorStop(1, '#175a7a');
+  ctx.fillStyle = g;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255,255,255,0.14)';
+  ctx.lineWidth = 4;
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.7, 0.4, 1.6);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(cx, cy, r * 0.45, 3.4, 4.4);
+  ctx.stroke();
+  // Reeds around the rim.
+  for (let i = 0; i < 12; i++) {
+    const a = rnd() * Math.PI * 2;
+    ctx.fillStyle = '#2f6b28';
+    ctx.fillRect(cx + Math.cos(a) * (r + 2), cy + Math.sin(a) * (r + 2), 5, 8);
+  }
+}
+
+function drawAccessRoad(ctx) {
+  // Paddock apron in front of the pit building.
+  ctx.fillStyle = '#55555f';
+  ctx.fillRect(1050, 1620, 1200, 40);
+  // Access road: pit building north to the lake's south shore.
+  ctx.fillStyle = '#4a4a55';
+  ctx.fillRect(1620, 1228, 60, 322);
+  ctx.strokeStyle = 'rgba(255,255,255,0.45)';
+  ctx.lineWidth = 3;
+  ctx.setLineDash([18, 22]);
+  ctx.beginPath();
+  ctx.moveTo(1650, 1235);
+  ctx.lineTo(1650, 1545);
+  ctx.stroke();
+  ctx.setLineDash([]);
+}
+
+function drawPitBuilding(ctx, x, y, w, h, rnd) {
+  // Long east shadow (low western sun).
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  ctx.fillRect(x + 34, y + 8, w, h);
+  ctx.fillStyle = '#1d1830';
+  ctx.fillRect(x, y, w, h);
+  ctx.fillStyle = '#2c2450';
+  ctx.fillRect(x, y, w, 12);
+  const cols = ['#ff5a1f', '#2fd4c4', '#b46bff', '#a8e10c', '#ff4d8d', '#f2f0e4'];
+  const doors = 6;
+  const dw = w / doors;
+  for (let i = 0; i < doors; i++) {
+    ctx.fillStyle = cols[i % cols.length];
+    ctx.fillRect(x + i * dw + 14, y + 20, dw - 28, h - 30);
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    ctx.fillRect(x + i * dw + 14, y + 20, dw - 28, 6);
+  }
+  // Awning stripe along the front.
+  ctx.fillStyle = '#ffb347';
+  ctx.fillRect(x, y + h - 6, w, 6);
+  ctx.fillStyle = '#f5efdf';
+  ctx.font = 'bold 22px system-ui, sans-serif';
+  ctx.textAlign = 'left';
+  ctx.fillText('PIT LANE', x + 16, y + 16);
+  void rnd;
+}
+
+function drawGrandstand(ctx, x, y, w, h, rnd) {
+  // Long east shadow.
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  ctx.fillRect(x + 36, y + 10, w, h);
+  ctx.fillStyle = '#241d33';
+  ctx.fillRect(x, y, w, h);
+  // Roof overhang.
+  ctx.fillStyle = '#1a1426';
+  ctx.fillRect(x - 6, y - 8, w + 12, 12);
+  ctx.fillStyle = '#3a2f52';
+  ctx.fillRect(x, y, w, 10);
+  // Crowd: four tier rows of dots.
+  const cols = ['#ff5a1f', '#2fd4c4', '#ffd23c', '#b46bff', '#f2f0e4', '#ff4d8d'];
+  for (let i = 0; i < w / 9; i++) {
+    for (let r = 0; r < 4; r++) {
+      ctx.fillStyle = cols[(rnd() * cols.length) | 0];
+      ctx.fillRect(x + 6 + i * 9, y + 14 + r * 11, 5, 5);
+    }
+  }
+  // Front wall + corner flags.
+  ctx.fillStyle = '#241d33';
+  ctx.fillRect(x, y + h - 8, w, 8);
+  for (const fx of [x + 8, x + w - 8]) {
+    ctx.strokeStyle = '#c9c9c9';
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(fx, y - 8);
+    ctx.lineTo(fx, y - 30);
+    ctx.stroke();
+    ctx.fillStyle = '#ff5a1f';
+    ctx.beginPath();
+    ctx.moveTo(fx, y - 30);
+    ctx.lineTo(fx + 16, y - 25);
+    ctx.lineTo(fx, y - 20);
+    ctx.closePath();
+    ctx.fill();
+  }
+}
+
+function drawFence(ctx) {
+  // Catch fence between the stands and the main straight + flags.
+  ctx.strokeStyle = 'rgba(200, 200, 210, 0.5)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(700, 1808);
+  ctx.lineTo(2400, 1808);
+  ctx.stroke();
+  const flagCols = ['#ff5a1f', '#2fd4c4', '#ffd23c', '#b46bff'];
+  for (let x = 700; x <= 2400; x += 70) {
+    ctx.fillStyle = '#3a3a44';
+    ctx.fillRect(x - 2, 1800, 4, 16);
+    if ((x - 700) % 350 === 0) {
+      ctx.strokeStyle = '#c9c9c9';
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(x, 1800);
+      ctx.lineTo(x, 1772);
+      ctx.stroke();
+      ctx.fillStyle = flagCols[((x - 700) / 350) % flagCols.length];
+      ctx.beginPath();
+      ctx.moveTo(x, 1772);
+      ctx.lineTo(x + 18, 1778);
+      ctx.lineTo(x, 1784);
+      ctx.closePath();
+      ctx.fill();
+    }
+  }
+}
+
+function drawGroves(ctx, rnd) {
+  const centers = [[900, 950], [2350, 950], [2650, 1300], [750, 1400], [1200, 800]];
+  for (const [cx, cy] of centers) {
+    const n = 6 + ((rnd() * 4) | 0);
+    for (let i = 0; i < n; i++) {
+      const x = cx + (rnd() - 0.5) * 280;
+      const y = cy + (rnd() - 0.5) * 220;
+      const r = 14 + rnd() * 12;
+      // Never on (or near) the track — the R1 trees clipped kerbs because
+      // placement never checked the distance to the centreline.
+      if (nearest(x, y).dist < TRACK.halfWidth + r + 24) continue;
+      drawTree(ctx, x, y, r);
+    }
+  }
+  // A few standalone feature trees, same check.
+  for (let i = 0; i < 10; i++) {
+    const x = 150 + rnd() * 3200;
+    const y = 150 + rnd() * 1650;
+    const r = 16 + rnd() * 14;
+    if (nearest(x, y).dist < TRACK.halfWidth + r + 24) continue;
+    drawTree(ctx, x, y, r);
+  }
+}
+
+function drawTyreWalls(ctx, samples) {
+  // The three hardest corners, by curvature, well separated along the loop.
+  const ranked = samples
+    .map((s, i) => ({ s, i }))
+    .filter(({ s }) => s.curvature > 0.0022)
+    .sort((a, b) => b.s.curvature - a.s.curvature);
+  const picked = [];
+  for (const c of ranked) {
+    if (picked.length >= 3) break;
+    if (picked.some((p) => Math.abs(p.s.s - c.s.s) < 0.08 || Math.abs(p.s.s - c.s.s) > 0.92)) continue;
+    picked.push(c);
+  }
+  // Loop centroid: the outside of a corner is the side away from it.
+  const cx = 1700;
+  const cy = 1150;
+  for (const { s } of picked) {
+    let nx = -Math.sin(s.angle);
+    let ny = Math.cos(s.angle);
+    const vx = s.x - cx;
+    const vy = s.y - cy;
+    if (vx * nx + vy * ny < 0) {
+      nx = -nx;
+      ny = -ny;
+    }
+    const tx = Math.cos(s.angle);
+    const ty = Math.sin(s.angle);
+    for (let k = -2; k <= 2; k++) {
+      const px = s.x + nx * (TRACK.halfWidth + 24) + tx * k * 42;
+      const py = s.y + ny * (TRACK.halfWidth + 24) + ty * k * 42;
+      drawTyreStack(ctx, px, py);
+    }
+  }
+}
+
+function drawTyreStack(ctx, x, y) {
   ctx.fillStyle = 'rgba(0,0,0,0.3)';
   ctx.beginPath();
-  ctx.ellipse(x + 4, y + 5, r, r * 0.7, 0, 0, Math.PI * 2);
+  ctx.ellipse(x + 5, y + 4, 11, 8, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.fillStyle = '#15151a';
+  ctx.beginPath();
+  ctx.arc(x, y, 10, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.strokeStyle = '#3a3a44';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.fillStyle = '#232329';
+  ctx.beginPath();
+  ctx.arc(x, y, 4, 0, Math.PI * 2);
+  ctx.fill();
+}
+
+function drawTree(ctx, x, y, r) {
+  // Long dusk shadow stretching east (low sun in the west).
+  ctx.fillStyle = 'rgba(0,0,0,0.28)';
+  ctx.beginPath();
+  ctx.ellipse(x + r * 2.1, y + r * 0.55, r * 1.5, r * 0.5, 0, 0, Math.PI * 2);
   ctx.fill();
   ctx.fillStyle = '#1e4d1a';
   ctx.beginPath();
@@ -201,18 +549,10 @@ function drawTree(ctx, x, y, r) {
   ctx.beginPath();
   ctx.arc(x - r * 0.25, y - r * 0.25, r * 0.6, 0, Math.PI * 2);
   ctx.fill();
-}
-
-function drawTyres(ctx, x, y) {
-  ctx.fillStyle = '#15151a';
-  for (const [dx, dy] of [[-9, -9], [9, -9], [0, 7]]) {
-    ctx.beginPath();
-    ctx.arc(x + dx, y + dy, 9, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.strokeStyle = '#3a3a44';
-    ctx.lineWidth = 2;
-    ctx.stroke();
-  }
+  ctx.fillStyle = '#4a8a3c';
+  ctx.beginPath();
+  ctx.arc(x - r * 0.4, y - r * 0.45, r * 0.3, 0, Math.PI * 2);
+  ctx.fill();
 }
 
 // ---- dynamic frame --------------------------------------------------------
@@ -231,15 +571,19 @@ export function renderFrame(ctx, view, state) {
   ctx.translate(-cam.x, -cam.y);
   ctx.drawImage(layer, 0, 0);
   drawSkids(ctx, particles);
-  // Name tags: skip a tag that would collide with one already placed, so a
-  // bunched grid or a photo finish does not print names on top of each other.
+  drawSlipstream(ctx, cars);
+  // Name tags: never on the grid — the bunched countdown is exactly where
+  // R1 tags printed on top of other cars' bodies. Skip a tag that would
+  // collide with one already placed, so a photo finish stays legible.
+  const showTags = race.phase !== 'countdown';
   const tagged = new Set();
   const byY = [...cars].sort((a, b) => a.y - b.y);
   for (const car of byY) {
-    if (![...tagged].some((t) => Math.abs(t.x - car.x) < 52 && Math.abs(t.y - car.y) < 30)) tagged.add(car);
+    if (![...tagged].some((t) => Math.abs(t.x - car.x) < 56 && Math.abs(t.y - car.y) < 28)) tagged.add(car);
   }
-  for (const car of cars) drawCar(ctx, car, time, tagged.has(car));
+  for (const car of cars) drawCar(ctx, car, time, showTags && tagged.has(car));
   drawParticles(ctx, particles);
+  drawGantryLights(ctx, race);
   ctx.restore();
   drawVignette(ctx, width, height);
   if (race.phase === 'countdown' || race.phase === 'racing' || race.phase === 'finished') drawMinimap(ctx, cars, width, height);
@@ -291,13 +635,91 @@ function drawCar(ctx, car, time, showTag = true) {
     ctx.shadowBlur = 0;
   }
   ctx.restore();
-  // Name tag above rivals (small, so the field reads as people, not dots).
+  // Name tag beside the car (small, so the field reads as people, not dots).
+  // Offset to the car's LEFT (perpendicular to its heading): the old tag sat
+  // straight above in world space, so on north-south sections it printed on
+  // the roof of the car ahead or behind in the line. The left side is grass,
+  // sand or sea — never another car. A dark pill behind the text keeps it
+  // legible over the checkered line or a kerb.
   if (!car.isPlayer && showTag) {
+    const ax = car.x - Math.sin(car.angle) * 38;
+    const ay = car.y + Math.cos(car.angle) * 38;
     ctx.save();
     ctx.font = 'bold 13px system-ui, sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillStyle = 'rgba(245, 239, 223, 0.9)';
-    ctx.fillText(car.name, car.x, car.y - 34);
+    const w = ctx.measureText(car.name).width;
+    ctx.fillStyle = 'rgba(12, 10, 26, 0.78)';
+    ctx.beginPath();
+    ctx.roundRect(ax - w / 2 - 6, ay - 14, w + 12, 20, 6);
+    ctx.fill();
+    ctx.fillStyle = 'rgba(245, 239, 223, 0.95)';
+    ctx.fillText(car.name, ax, ay);
+    ctx.restore();
+  }
+}
+
+// Slipstream chevrons: while the player drafts a rival, draw three chevrons
+// in the gap between the cars so the mechanic reads in a still frame.
+function drawSlipstream(ctx, cars) {
+  const player = cars.find((c) => c.isPlayer);
+  if (!player || !player.slipstreaming) return;
+  const fx = Math.cos(player.angle);
+  const fy = Math.sin(player.angle);
+  let rival = null;
+  let bestAlong = Infinity;
+  for (const other of cars) {
+    if (other === player) continue;
+    const dx = other.x - player.x;
+    const dy = other.y - player.y;
+    const along = dx * fx + dy * fy;
+    const lat = Math.abs(dx * -fy + dy * fx);
+    if (along > 30 && along < 135 && lat < 40 && along < bestAlong) {
+      bestAlong = along;
+      rival = other;
+    }
+  }
+  if (!rival) return;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(55, 224, 255, 0.85)';
+  ctx.lineWidth = 3;
+  ctx.lineCap = 'round';
+  for (const t of [0.3, 0.55, 0.8]) {
+    const px = player.x + (rival.x - player.x) * t;
+    const py = player.y + (rival.y - player.y) * t;
+    const a = player.angle;
+    ctx.beginPath();
+    ctx.moveTo(px + Math.cos(a + 0.5) * 13, py + Math.sin(a + 0.5) * 13);
+    ctx.lineTo(px + Math.cos(a) * 8, py + Math.sin(a) * 8);
+    ctx.lineTo(px + Math.cos(a - 0.5) * 13, py + Math.sin(a - 0.5) * 13);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+// Countdown lights on the start gantry (world space, so they sit on the
+// truss instead of floating mid-screen as the R1 DOM lights did).
+function drawGantryLights(ctx, race) {
+  const green = race.phase === 'racing' && race.clock < 900;
+  if (race.phase !== 'countdown' && !green) return;
+  const lit = green ? 3 : race.countdownStep;
+  for (let i = 0; i < 3; i++) {
+    const p = gantryLightPos(i);
+    const on = i < lit;
+    ctx.save();
+    if (on) {
+      ctx.fillStyle = green ? '#37e63c' : '#ff2d2d';
+      ctx.shadowColor = green ? '#37e63c' : '#ff2d2d';
+      ctx.shadowBlur = 18;
+    } else {
+      ctx.fillStyle = '#2a2a33';
+    }
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 12, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+    ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+    ctx.lineWidth = 2;
+    ctx.stroke();
     ctx.restore();
   }
 }
@@ -368,9 +790,14 @@ function drawParticles(ctx, p) {
     ctx.stroke();
   }
   for (const f of p.flames) {
-    ctx.fillStyle = `rgba(255, ${120 + ((f.life * 400) | 0)}, 30, ${Math.max(0, f.life / 0.22)})`;
+    const a = Math.max(0, f.life / 0.22);
+    ctx.fillStyle = `rgba(255, 120, 30, ${a})`;
     ctx.beginPath();
-    ctx.arc(f.x, f.y, 7 + f.life * 20, 0, Math.PI * 2);
+    ctx.arc(f.x, f.y, 9 + f.life * 26, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillStyle = `rgba(255, 230, 150, ${a})`;
+    ctx.beginPath();
+    ctx.arc(f.x, f.y, 4 + f.life * 12, 0, Math.PI * 2);
     ctx.fill();
   }
   for (const l of p.lines) {

@@ -30,16 +30,15 @@
   #hud-speed-unit { font-size: 13px; letter-spacing: 2px; opacity: 0.8; }
   #hud-boost-wrap { margin-top: 8px; height: 10px; background: rgba(255,255,255,0.14); border-radius: 5px; overflow: hidden; }
   #hud-boost { height: 100%; width: 0%; background: linear-gradient(90deg, #37e0ff, #ff7a1a); transition: width 0.12s linear; }
+  /* The label lives OUTSIDE the 10px wrap: R1 nested it inside the wrap and
+     the overflow:hidden clipped it, so the bar showed with no label at all. */
   #hud-boost-label { display: block; margin-top: 5px; font-size: 11px; letter-spacing: 1px; opacity: 0.85; }
   #hud-center { position: absolute; top: 22%; left: 0; right: 0; text-align: center; }
   .hud-big { font-size: 58px; font-weight: 900; letter-spacing: 3px; color: #fff;
     text-shadow: 0 3px 0 #b23408, 0 6px 24px rgba(0,0,0,0.6); }
   .hud-sub { font-size: 18px; color: #ffd23c; margin-top: 4px; text-shadow: 0 2px 8px rgba(0,0,0,0.7); }
-  #hud-lights { position: absolute; top: 34%; left: 0; right: 0; display: flex; gap: 18px; justify-content: center; }
-  .light { width: 54px; height: 54px; border-radius: 50%; background: #2a2a33;
-    border: 3px solid rgba(255,255,255,0.25); }
-  .light.on { background: #ff2d2d; box-shadow: 0 0 26px #ff2d2d; }
-  .light.go { background: #37e63c; box-shadow: 0 0 26px #37e63c; }
+  /* Countdown lights live on the canvas gantry now (render.js), not in the DOM:
+     the R1 DOM lights floated mid-screen with no gantry under them. */
   #hud-title { top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center;
     padding: 26px 34px; max-width: 620px; }
   #hud-title h1 { font-size: 44px; letter-spacing: 4px; color: #ffb347; }
