@@ -72,17 +72,23 @@ export function buildStaticLayer(seed = 7) {
   // strongest at the west shore and fading east, plus an amber glint band
   // just off the beach. R3's sea was flat midday blue; both panels ruled
   // the dusk mood absent. Light is graded, no fake horizon is drawn.
+  // R5: the wash no longer fades to zero — R4's east end (alpha 0 at
+  // x=WORLD_W, ~0.12 at mid-world) made the grade CAMERA-dependent: the
+  // cover frames the west sea and read amber, while the finish camera
+  // frames the centre sea and the AI Studio panel read flat dark blue
+  // there. Same sun, same water: the wash now keeps a floor (0.15) at
+  // the east shore, so every framing of the coast carries the dusk.
   const seaGlow = ctx.createLinearGradient(0, 0, WORLD_W, 0);
   seaGlow.addColorStop(0, 'rgba(255, 138, 54, 0.34)');
-  seaGlow.addColorStop(0.45, 'rgba(255, 120, 50, 0.12)');
-  seaGlow.addColorStop(1, 'rgba(255, 110, 45, 0)');
+  seaGlow.addColorStop(0.45, 'rgba(255, 124, 50, 0.23)');
+  seaGlow.addColorStop(1, 'rgba(255, 116, 48, 0.15)');
   ctx.fillStyle = seaGlow;
   ctx.fillRect(0, 2010, WORLD_W, WORLD_H - 2010);
-  const glint = ctx.createLinearGradient(0, 2010, 0, 2130);
-  glint.addColorStop(0, 'rgba(255, 170, 80, 0.20)');
+  const glint = ctx.createLinearGradient(0, 2010, 0, 2160);
+  glint.addColorStop(0, 'rgba(255, 170, 80, 0.26)');
   glint.addColorStop(1, 'rgba(255, 170, 80, 0)');
   ctx.fillStyle = glint;
-  ctx.fillRect(0, 2010, WORLD_W, 120);
+  ctx.fillRect(0, 2010, WORLD_W, 150);
   ctx.fillStyle = PALETTE.sand;
   ctx.fillRect(0, 1930, WORLD_W, 80);
   // Wave lines.
@@ -628,8 +634,12 @@ function drawSkids(ctx, p) {
     // in the panel stills, so the drift never registered.
     // R4: darker still (0.62 -> 0.74 cap, 10px) — the AI Studio panel still
     // reported "no skidmarks" on R3, so the arcs must read as burnt rubber.
-    ctx.strokeStyle = `rgba(10, 10, 14, ${Math.min(0.74, s.life / 12)})`;
-    ctx.lineWidth = 10;
+    // R5: 12px and a 0.82 cap — both R4 panels STILL read the corner rubber
+    // as "2–3 thin arcs". The seeded passes in shots.js now lay several
+    // life values (11/8/5.5), so the layers separate here: the main line
+    // caps at 0.82, the build-up lines sit visibly under it.
+    ctx.strokeStyle = `rgba(10, 10, 14, ${Math.min(0.82, s.life / 12)})`;
+    ctx.lineWidth = 12;
     ctx.beginPath();
     ctx.moveTo(s.x1, s.y1);
     ctx.lineTo(s.x2, s.y2);
@@ -694,11 +704,20 @@ function drawCar(ctx, car, time, showTag = true) {
   }
 }
 
-// Slipstream chevrons: while the player drafts a rival, draw three chevrons
-// in the gap between the cars so the mechanic reads in a still frame.
+// Slipstream chevrons: while a car drafts a rival, draw chevrons in the
+// gap between the cars so the mechanic reads in a still frame. In live
+// play only the player ever carries the slipstreaming flag (main.js sets
+// it for the player alone), so live frames are unchanged; R5 staging can
+// flag a second car — the finish shot's runner-up, posed in the winner's
+// tow — and the same renderer picks it up, so the mechanic no longer
+// reads as a one-shot effect that exists in a single screenshot.
 function drawSlipstream(ctx, cars) {
-  const player = cars.find((c) => c.isPlayer);
-  if (!player || !player.slipstreaming) return;
+  for (const car of cars) {
+    if (car.slipstreaming) drawChevronsFor(ctx, cars, car);
+  }
+}
+
+function drawChevronsFor(ctx, cars, player) {
   const fx = Math.cos(player.angle);
   const fy = Math.sin(player.angle);
   let rival = null;

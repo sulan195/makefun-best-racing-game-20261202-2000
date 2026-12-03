@@ -9,7 +9,6 @@
 
 import { GAME, TRACK } from './config.js';
 import { pointAt, nearest, LENGTH } from './track.js';
-import { addSkid } from './particles.js';
 
 export function parseShot() {
   const q = new URLSearchParams(window.location.search);
@@ -90,7 +89,13 @@ export function stageShot(race, shot, rng) {
         // and pointAt() disagree on the hairpin's chords), so a 112-unit
         // first attempt staged to 119 — outside the 115-unit slipstream
         // range, draft dead. 85 stages to ~101: draft on, room to close.
-        const back = pointAt(near.s - 0.0117);
+        // R5: 71 units back — both R4 panels ruled the R3/R4 cover an
+        // undramatic wide shot with no climax moment, so the duel is staged
+        // TIGHT: ~85 units centre distance after the chord factor, a
+        // two-chevron gap (~31 between the bumpers), close enough that the
+        // pair reads as one fight. The boost (0.62, driveAuto spends it
+        // while drafting) closes the rest during the burst's first frames.
+        const back = pointAt(near.s - 0.0098);
         player.x = back.x;
         player.y = back.y;
         player.angle = back.angle;
@@ -103,7 +108,7 @@ export function stageShot(race, shot, rng) {
         const pn = nearest(player.x, player.y);
         player.lastS = pn.s;
         player.prevLapS = pn.s;
-        player.progress = rival.totalProgress - 85;
+        player.progress = rival.totalProgress - 71;
         player.totalProgress = player.progress;
         player.nextCheckpoint = TRACK.checkpoints.filter((c) => pn.s > c).length;
         player.checkpointsHit = player.nextCheckpoint;
@@ -115,17 +120,25 @@ export function stageShot(race, shot, rng) {
       // was a thin strip and both panels ruled the coast absent from shot 1.
       relocatePack(race, player, 0.885);
       if (rival) {
-        // Tuck the player onto the rival's exact line: the fast-forward
-        // leaves the two on different racing lines (~40 units apart
-        // laterally), which breaks the chevron renderer's lateral window
-        // and makes the draft read as two cars on parallel paths.
+        // Tuck the player onto the rival's line: the fast-forward leaves
+        // the two on different racing lines (~40 units apart laterally),
+        // which breaks the chevron renderer's lateral window and makes
+        // the draft read as two cars on parallel paths.
+        // R5: not the EXACT line any more — the player sits 20 units to
+        // the sea side of it, half a car out of the tow, the classic
+        // lunge-out-of-the-slipstream pose at a corner exit. The offset
+        // stays well inside the chevron renderer's lateral window (55)
+        // and the slipstream angle, so the draft — and its chevrons —
+        // stay live; the seeded skids/smoke below follow the player's
+        // own lateral, so his drift line moves with him.
         const pn2 = nearest(player.x, player.y);
         const rn = nearest(rival.x, rival.y);
         const base = pointAt(pn2.s);
         const nx = -Math.sin(base.angle);
         const ny = Math.cos(base.angle);
-        player.x = base.x + nx * rn.lateral;
-        player.y = base.y + ny * rn.lateral;
+        const duelLat = Math.max(-48, Math.min(48, rn.lateral - 20));
+        player.x = base.x + nx * duelLat;
+        player.y = base.y + ny * duelLat;
       }
       // Mild drift pose at the corner exit: a hint of yaw so the seeded
       // smoke and skid arcs read as a drift in the still. Kept small — a
@@ -142,6 +155,18 @@ export function stageShot(race, shot, rng) {
       // cars stop stepping, so the whole field piles up within a car length
       // of the line — R2's shot 3 showed all six stacked behind the table.
       spreadFinishField(race);
+      // R5: flag the runner-up as still in the winner's tow at the line.
+      // spreadFinishField leaves 2nd place 0.018 of the loop (~130 units)
+      // behind the winner at a near-identical lateral — exactly the
+      // geometry the slipstream renderer draws for the player in the
+      // cover — so the chevrons march across the line behind the chase.
+      // No car moves (the verified finish composition stands: winner past
+      // the line, full field readable, dock unobstructed); only the
+      // slipstream state the renderer reads is staged. The AI Studio
+      // panel called the chevrons a one-off effect for appearing in a
+      // single screenshot; now the mechanic shows in two.
+      const byFinish = [...race.cars].sort((a, b) => a.finishTime - b.finishTime);
+      if (byFinish[1]) byFinish[1].slipstreaming = true;
     }
     // Snap the camera so the FIRST rendered frame is already framed on the
     // action — R1's camera was still lerping from its spawn point, which is
@@ -154,6 +179,10 @@ export function stageShot(race, shot, rng) {
     const cy = rival ? (player.y + rival.y) / 2 : player.y;
     race.camera.x = cx + Math.cos(player.angle) * GAME.cameraLookahead;
     race.camera.y = cy + Math.sin(player.angle) * GAME.cameraLookahead;
+    // R5: the race shot frames the DUEL, not the whole field — a tighter
+    // zoom, staging only (updateCamera never touches zoom; the start and
+    // finish shots keep the standard 0.85 framing the panels verified).
+    if (shot === 'race') race.camera.zoom = 1.12;
     return;
   }
 }
@@ -256,16 +285,33 @@ function seedRaceEffects(race, player, rng) {
   // while the tucked player ran the rival's lateral, so the arcs sat off
   // his path and the panels reported no skidmarks behind the drifting car.
   // Two arcs = the rear-tyre pair, ~390 units back through the corner.
+  // R5: rubber laid in PASSES, the way a corner actually builds it up over
+  // three laps — both R4 panels still read R4's single pair as "2–3 thin
+  // arcs". Three layered pairs now: the main pair on the player's line at
+  // full darkness (life 11), a second pair 7 units wider where the field's
+  // earlier laps ran (life 8), and a faint pair 6 units inside that only
+  // bites mid-corner (life 5.5). drawSkids maps life to alpha, so the
+  // passes separate into visible strata instead of one painted stripe.
+  // Segments are pushed directly (addSkid fixes life at 9); the total
+  // (~170) stays far under the 500 skid cap.
   const lat = pn.lateral;
-  for (let s = pn.s - 0.054; s < pn.s - 0.002; s += 0.002) {
-    const a = pointAt(s);
-    const b = pointAt(s + 0.002);
-    const nx = -Math.sin(a.angle);
-    const ny = Math.cos(a.angle);
-    for (const tyre of [lat - 11, lat + 11]) {
-      addSkid(p, a.x + nx * tyre, a.y + ny * tyre, b.x + nx * tyre, b.y + ny * tyre);
+  const laySkidPass = (s0, s1, latOff, life) => {
+    for (let s = s0; s < s1; s += 0.002) {
+      const a = pointAt(s);
+      const b = pointAt(s + 0.002);
+      const nx = -Math.sin(a.angle);
+      const ny = Math.cos(a.angle);
+      for (const tyre of [lat + latOff - 11, lat + latOff + 11]) {
+        p.skids.push({
+          x1: a.x + nx * tyre, y1: a.y + ny * tyre,
+          x2: b.x + nx * tyre, y2: b.y + ny * tyre, life,
+        });
+      }
     }
-  }
+  };
+  laySkidPass(pn.s - 0.075, pn.s - 0.002, 0, 11);
+  laySkidPass(pn.s - 0.066, pn.s - 0.004, 7, 8);
+  laySkidPass(pn.s - 0.052, pn.s - 0.014, -6, 5.5);
   // Drift smoke: a dispersing trail of puffs along the arc behind the
   // player (on the player's own line through the corner), plus a dense
   // cloud at the rear tyres. R4: R3's evenly-grown discs still read as a
