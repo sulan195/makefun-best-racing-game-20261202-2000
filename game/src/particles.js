@@ -5,7 +5,7 @@ export function createParticles() {
   return {
     smoke: [], // {x, y, vx, vy, r, life, maxLife}
     sparks: [], // {x, y, vx, vy, life}
-    flames: [], // {x, y, vx, vy, life}
+    flames: [], // {x, y, vx, vy, ang, f, life} — rendered as tapered tongues
     lines: [], // speed lines {x, y, len, life}
     skids: [], // {x1, y1, x2, y2, life} — fade slowly so drift reads on the track
   };
@@ -28,12 +28,27 @@ export function emitSparks(p, x, y, nx, ny) {
   }
 }
 
-export function emitFlame(p, x, y, angle) {
+// Boost-flame lifetime (s). render.js scales tongue size/alpha off this, and
+// shots.js seeds staged flames inside the same scale — R5 seeded life 0.5
+// against a 0.22 render scale, which drew fully opaque 44-unit discs: the
+// giant orange oval both R5 panels flagged behind the player's car.
+export const FLAME_LIFE = 0.16;
+
+export function emitFlame(p, x, y, angle, cvx = 0, cvy = 0) {
   const back = angle + Math.PI;
+  // Exhaust gas leaves in the car's own frame: it keeps most of the car's
+  // velocity and jets backward from the pipe. A pure world-space backward
+  // velocity (R5: 260, no inheritance) made each puff a free-floating disc
+  // that fell ~160 units behind the car and piled onto the car following.
+  // Inherited velocity + a short life keep the whole trail within ~a car
+  // length of the exhaust, so the tongues read as one flame at the pipe.
   push(p.flames, {
     x: x + Math.cos(back) * 20, y: y + Math.sin(back) * 20,
-    vx: Math.cos(back) * 260, vy: Math.sin(back) * 260,
-    life: 0.22,
+    vx: cvx * 0.78 + Math.cos(back) * 150,
+    vy: cvy * 0.78 + Math.sin(back) * 150,
+    ang: angle,
+    f: 0.8 + Math.random() * 0.35, // per-puff flicker factor (render)
+    life: FLAME_LIFE,
   }, 120);
 }
 

@@ -4,6 +4,7 @@
 
 import { PALETTE, TRACK, GAME } from './config.js';
 import { edgePolylines, pointAt, nearest, SAMPLE_COUNT } from './track.js';
+import { FLAME_LIFE } from './particles.js';
 
 export const WORLD_W = 3600;
 export const WORLD_H = 2400;
@@ -930,6 +931,23 @@ function drawBody(ctx, car) {
   ctx.textBaseline = 'alphabetic';
 }
 
+// One boost-flame tongue: a leaf shape from the head (x, y) — the exhaust
+// end — tapering to a tip `len` units along the unit vector (bx, by),
+// bulging `halfW` to either side at 40% of its run. Layered outer/mid/core
+// tongues at shrinking scales make the flickering flame both R5 panels
+// asked for, replacing the solid discs that read as cartoon blobs.
+function flameTonguePath(ctx, x, y, bx, by, px, py, len, halfW) {
+  const tipX = x + bx * len;
+  const tipY = y + by * len;
+  const mx = x + bx * len * 0.4;
+  const my = y + by * len * 0.4;
+  ctx.beginPath();
+  ctx.moveTo(x, y);
+  ctx.quadraticCurveTo(mx + px * halfW, my + py * halfW, tipX, tipY);
+  ctx.quadraticCurveTo(mx - px * halfW, my - py * halfW, x, y);
+  ctx.closePath();
+}
+
 function drawParticles(ctx, p) {
   for (const s of p.smoke) {
     // R4: soft radial-gradient puffs instead of flat discs — R3's uniform
@@ -956,14 +974,32 @@ function drawParticles(ctx, p) {
     ctx.stroke();
   }
   for (const f of p.flames) {
-    const a = Math.max(0, f.life / 0.22);
-    ctx.fillStyle = `rgba(255, 120, 30, ${a})`;
-    ctx.beginPath();
-    ctx.arc(f.x, f.y, 9 + f.life * 26, 0, Math.PI * 2);
+    // R6: layered tapered tongues, never discs. Size is bounded by design:
+    // length ≤ ~28 units (about half a car length, anchored at the exhaust
+    // via emitFlame's placement) and width ≤ 13 (the body is ~34 wide), so
+    // a boosting car can no longer wear — or paint onto the car behind —
+    // the car-sized solid orange oval both R5 panels flagged.
+    // Clamped: staged shots seed flames with extra life as a reservoir
+    // against live-frame decay before the capture (see shots.js) — the
+    // reservoir must never inflate the tongue past its FLAME_LIFE scale.
+    const a = Math.min(1, Math.max(0, f.life / FLAME_LIFE));
+    if (a <= 0.02) continue;
+    const flick = f.f ?? 1;
+    const ang = f.ang ?? 0;
+    const bx = -Math.cos(ang);
+    const by = -Math.sin(ang);
+    const px = -by;
+    const py = bx;
+    const len = (8 + a * 16) * flick;
+    const halfW = 2.2 + a * 4.3;
+    ctx.fillStyle = `rgba(255, 110, 25, ${0.8 * a})`;
+    flameTonguePath(ctx, f.x, f.y, bx, by, px, py, len, halfW);
     ctx.fill();
-    ctx.fillStyle = `rgba(255, 230, 150, ${a})`;
-    ctx.beginPath();
-    ctx.arc(f.x, f.y, 4 + f.life * 12, 0, Math.PI * 2);
+    ctx.fillStyle = `rgba(255, 185, 60, ${0.9 * a})`;
+    flameTonguePath(ctx, f.x, f.y, bx, by, px, py, len * 0.62, halfW * 0.62);
+    ctx.fill();
+    ctx.fillStyle = `rgba(255, 240, 190, ${0.95 * a})`;
+    flameTonguePath(ctx, f.x, f.y, bx, by, px, py, len * 0.34, halfW * 0.4);
     ctx.fill();
   }
   for (const l of p.lines) {

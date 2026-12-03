@@ -185,7 +185,9 @@ export function createRace(canvas, hudRoot, opts = {}) {
           race.shake = Math.max(race.shake, 5);
         }
         if (car.boosting) {
-          emitFlame(particles, car.x, car.y, car.angle);
+          // Pass the car's velocity so the flame inherits it (see emitFlame).
+          emitFlame(particles, car.x, car.y, car.angle,
+            Math.cos(car.angle) * car.speed, Math.sin(car.angle) * car.speed);
           if (events.boostStart) beepBoost(audio);
         }
       }

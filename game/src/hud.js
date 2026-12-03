@@ -32,6 +32,7 @@ export function createHud(root) {
     pos: root.querySelector('#hud-pos'),
     time: root.querySelector('#hud-time'),
     speed: root.querySelector('#hud-speed'),
+    speedUnit: root.querySelector('#hud-speed-unit'),
     boost: root.querySelector('#hud-boost'),
     boostLabel: root.querySelector('#hud-boost-label'),
     center: root.querySelector('#hud-center'),
@@ -60,13 +61,25 @@ export function updateHud(hud, race) {
   // showing the raw clock here would drift past the table total (R1: 0:44.0
   // vs 0:43.6; R2's first attempt: identical 0:43.5 for all six cars).
   hud.time.textContent = fmtTime(player.finished ? player.finishTime : race.clock);
-  // A finished car is stopped: the speedometer must read 0, not the speed
-  // it carried across the line (R1 showed 224 km/h at FINISH).
-  hud.speed.textContent = race.phase === 'finished' ? '0' : String(Math.round(Math.abs(player.speed) * SPEED_KMH));
+  // Finished phase: the whole top-right panel switches to a finish state.
+  // R1 showed the crossing speed (224 km/h) at FINISH; the R2 fix froze it
+  // at 0 — but both R5 panels flagged "0 km/h + 'BOOST — draft a rival to
+  // charge'" as a dead, contradictory readout at the very moment the winner
+  // crosses the line. Now the big slot carries the final time (the same
+  // finishTime the top-left clock and the results table show, so the three
+  // can never disagree), the unit reads FINISH, and the boost line closes
+  // the race instead of inviting a draft that no longer exists.
+  const finished = race.phase === 'finished';
+  hud.speed.textContent = finished
+    ? fmtTime(player.finishTime)
+    : String(Math.round(Math.abs(player.speed) * SPEED_KMH));
+  hud.speedUnit.textContent = finished ? 'FINISH' : 'km/h';
   hud.boost.style.width = `${Math.round(player.boost * 100)}%`;
-  hud.boostLabel.textContent = player.boost > 0.98
-    ? 'BOOST READY — hold SHIFT'
-    : player.slipstreaming ? 'SLIPSTREAM! charging…' : 'BOOST — draft a rival to charge';
+  hud.boostLabel.textContent = finished
+    ? 'RACE COMPLETE'
+    : player.boost > 0.98
+      ? 'BOOST READY — hold SHIFT'
+      : player.slipstreaming ? 'SLIPSTREAM! charging…' : 'BOOST — draft a rival to charge';
 }
 
 export function showCenter(hud, text, sub = '') {

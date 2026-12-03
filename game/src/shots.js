@@ -71,7 +71,17 @@ export function stageShot(race, shot, rng) {
       // (~105 units between P1 and P3), so a wide draft gap behind the
       // leader lands the player on the next car's bonnet — the first R3
       // reshoots showed JUNO sandwiched between the player and his tow.
-      stretchField(race, 1.6);
+      // R6: x1.22 — AI Studio flagged a car sitting under the top-left LAP
+      // HUD in the R5 cover (ORIN, with PIER hidden behind the same panel /
+      // the frame's top edge). The tail pair rides the descent section that
+      // passes behind that panel; a gentler stretch pulls the whole tail
+      // ~200 units further down the descent (vs R5's x1.6), into the clear
+      // window below the panel, while the duel pair is re-anchored by the
+      // teleport and relocation below, so the cover's choreography is
+      // unchanged. JUNO and NOVA also close up — JUNO pressing harder reads
+      // fine, and NOVA stays on the corner apex. (x1.35 was tried first:
+      // PIER's nose still sat behind the panel's bottom edge.)
+      stretchField(race, 1.22);
       // Put the player right on the bumper of the car immediately ahead, so
       // the slipstream reads. If the player leads, drop back behind P2: a
       // battle for the lead is the cover, a lonely lead is not (R2's first
@@ -318,6 +328,11 @@ function seedRaceEffects(race, player, rng) {
   // pearl necklace — now every puff varies in radius, density (a) and
   // life, growing and thinning as it ages along the trail, all jittered
   // from the seeded rng so the staging stays reproducible.
+  // R6: this trail is THINNER than R5's — its mid-section (the segment
+  // behind JUNO, the car chasing the player) piled into the thick white
+  // cluster both R5 panels attributed to the wrong car. Radii grow more
+  // gently and the density factor is roughly halved; the corner's smoke
+  // story is told by NOVA's plume below instead.
   for (let i = 0; i < 12; i++) {
     const sp = pointAt(pn.s - 0.002 - i * 0.0024);
     const nx = -Math.sin(sp.angle);
@@ -326,8 +341,8 @@ function seedRaceEffects(race, player, rng) {
     p.smoke.push({
       x: sp.x + nx * lat + (rng() - 0.5) * 26,
       y: sp.y + ny * lat + (rng() - 0.5) * 26,
-      vx: 0, vy: 0, r: 11 + i * 2.1 + rng() * 9,
-      a: Math.max(0.3, 1 - i * 0.06) * (0.75 + rng() * 0.4),
+      vx: 0, vy: 0, r: 10 + i * 1.5 + rng() * 7,
+      a: Math.max(0.22, 0.62 - i * 0.035) * (0.7 + rng() * 0.35),
       life, maxLife: life,
     });
   }
@@ -336,17 +351,60 @@ function seedRaceEffects(race, player, rng) {
     p.smoke.push({
       x: player.x - Math.cos(player.angle) * d + (rng() - 0.5) * 18,
       y: player.y - Math.sin(player.angle) * d + (rng() - 0.5) * 18,
-      vx: 0, vy: 0, r: 15 + rng() * 12, a: 0.85 + rng() * 0.3,
+      vx: 0, vy: 0, r: 13 + rng() * 10, a: 0.55 + rng() * 0.25,
       life: 2.3, maxLife: 2.3,
     });
   }
+  // R6: the corner smoke belongs to the car actually drifting it. AI Studio
+  // on R5: the thick cluster sat behind JUNO while NOVA — sideways at the
+  // corner — showed only thin haze, so the drift didn't read as the smoke
+  // source. NOVA now carries the cover's prominent plume: a dense cluster
+  // at her rear tyres plus a short arc trailing her through the bend, in
+  // the same puff language (seeded rng, life 2.3 so it survives to capture).
+  const nova = race.cars.find((c) => c.name === 'NOVA');
+  if (nova) {
+    for (let i = 0; i < 6; i++) {
+      const d = 14 + i * 6;
+      p.smoke.push({
+        x: nova.x - Math.cos(nova.angle) * d + (rng() - 0.5) * 20,
+        y: nova.y - Math.sin(nova.angle) * d + (rng() - 0.5) * 20,
+        vx: 0, vy: 0, r: 15 + rng() * 12, a: 0.9 + rng() * 0.25,
+        life: 2.3, maxLife: 2.3,
+      });
+    }
+    const nn = nearest(nova.x, nova.y);
+    for (let i = 0; i < 8; i++) {
+      const sp = pointAt(nn.s - 0.002 - i * 0.0022);
+      const nx = -Math.sin(sp.angle);
+      const ny = Math.cos(sp.angle);
+      const life = 2.3 - i * 0.06;
+      p.smoke.push({
+        x: sp.x + nx * nn.lateral + (rng() - 0.5) * 24,
+        y: sp.y + ny * nn.lateral + (rng() - 0.5) * 24,
+        vx: 0, vy: 0, r: 13 + i * 2.2 + rng() * 8,
+        a: Math.max(0.35, 0.95 - i * 0.06) * (0.8 + rng() * 0.35),
+        life, maxLife: life,
+      });
+    }
+  }
   // Boost flames at the exhausts (the live loop keeps emitting while drafting).
+  // R6: seeded in the SAME shape emitFlame produces — inherited velocity,
+  // flicker factor, heading — but with a LIFE RESERVOIR (0.55/0.47/0.39 s):
+  // the burst page runs without auto=1, so the player never boosts live and
+  // these seeded tongues are the only flames in the cover; at FLAME_LIFE
+  // (0.16 s) they would decay away during the ~0.4 s of live frames before
+  // the first capture. The renderer clamps its scale factor at FLAME_LIFE,
+  // so the reservoir only buys survival time, never size — R5's bug was
+  // the opposite pairing (life 0.5 against an unclamped 0.22 scale = the
+  // fully opaque car-sized discs both panels flagged).
   for (let i = 0; i < 3; i++) {
     const back = player.angle + Math.PI;
     p.flames.push({
       x: player.x + Math.cos(back) * (20 + i * 8),
       y: player.y + Math.sin(back) * (20 + i * 8),
-      vx: Math.cos(back) * 260, vy: Math.sin(back) * 260, life: 0.5,
+      vx: Math.cos(player.angle) * player.speed * 0.78 + Math.cos(back) * 150,
+      vy: Math.sin(player.angle) * player.speed * 0.78 + Math.sin(back) * 150,
+      ang: player.angle, f: 0.85 + rng() * 0.3, life: 0.55 - i * 0.08,
     });
   }
   // Speed lines along the track around the player (never stray streaks).
