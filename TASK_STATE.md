@@ -51,4 +51,9 @@ Repo HEAD at start: 5c31213. Baseline verified 3 Dec ~10:00 WIB: tests 14/14, si
   3-finish.jpg = finish-shot.mjs attempt 1 (TIDE P1 0:43.5; distinct totals
   43.5/43.7/44.3/45.1/45.7/45.9; HUD 0:43.5 = table; speed 0).
 - [x] 7c. Tests 19/19, sim OK, main.ts dossier builds (3 screenshots, 490 KB).
-- [ ] 8. Commit + push. NO submit, NO panel (main session's job).
+- [x] 8. Committed + pushed: c2e0899 (14 files, +844/-109). Remote HEAD matches.
+  No racing kit exists locally, so no kit check was run — that is the main
+  session's submit-gate job (bundle + kit check on this commit). Dossier
+  builds clean via main.ts (3 screenshots, 490 KB).
+- [ ] 9. (Main session) Re-panel on c2e0899 exactly; submit T-30 (4 Dec 02:30)
+  only if the re-panel passes; quota check + full-res visual scan first.
