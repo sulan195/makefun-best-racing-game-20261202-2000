@@ -49,15 +49,20 @@
   @keyframes pulse { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
   /* R3: bigger type + stronger backing — both R2 panels ruled the finish
      table too small and blurry to read without zooming. */
-  #hud-results { position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-    background: rgba(12, 10, 26, 0.94); border: 1px solid rgba(255, 179, 71, 0.55);
-    border-radius: 14px; color: #f5efdf; padding: 30px 38px; min-width: 560px;
+  /* R4: docked to the BOTTOM edge and compacted — R3's centred panel sat
+     exactly on top of the winner and runner-up at the line (both R3 panels'
+     headline defect). Over the sea strip it covers water, not cars; the
+     slight translucency (0.94 -> 0.90) is a second safety net. Type stays
+     at the R3 sizes the panels accepted as readable. */
+  #hud-results { position: absolute; left: 50%; bottom: 14px; transform: translateX(-50%);
+    background: rgba(12, 10, 26, 0.90); border: 1px solid rgba(255, 179, 71, 0.55);
+    border-radius: 14px; color: #f5efdf; padding: 18px 28px; min-width: 540px;
     box-shadow: 0 12px 44px rgba(0, 0, 0, 0.55); }
-  #hud-results h2 { font-size: 34px; color: #ffd23c; margin-bottom: 14px; }
-  #hud-results table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 19px; }
-  #hud-results td, #hud-results th { padding: 9px 12px; text-align: left; border-bottom: 1px solid rgba(255,255,255,0.16); }
+  #hud-results h2 { font-size: 27px; color: #ffd23c; margin-bottom: 8px; }
+  #hud-results table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 18px; }
+  #hud-results td, #hud-results th { padding: 6px 11px; text-align: left; border-bottom: 1px solid rgba(255,255,255,0.16); }
   #hud-results tr.me td { color: #37e0ff; font-weight: 700; }
-  #hud-results p { margin-top: 14px; font-size: 16px; opacity: 0.9; }
+  #hud-results p { margin-top: 9px; font-size: 14px; opacity: 0.9; }
   .hidden { display: none !important; }
 </style>
 </head>

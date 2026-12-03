@@ -135,7 +135,7 @@ export function stageShot(race, shot, rng) {
       const exit = pointAt(nearest(player.x, player.y).s);
       player.angle = exit.angle - 0.12;
       player.slide = 45;
-      seedRaceEffects(race, player);
+      seedRaceEffects(race, player, rng);
     }
     if (shot === 'finish') {
       // R3: spread the frozen finishers along the main straight. Finished
@@ -224,7 +224,10 @@ function relocatePack(race, player, targetS) {
 function spreadFinishField(race) {
   const done = [...race.cars].sort((a, b) => a.finishTime - b.finishTime);
   const offsets = [0.010, -0.008, -0.024, -0.040, -0.056, -0.072];
-  const laterals = [-20, 26, -34, 14, -8, 32];
+  // R4: 2nd place rides the NORTH lateral now (-30, was +26): on the south
+  // lateral its name tag hung below the body into the docked results panel
+  // — the body cleared the panel's top edge, the tag did not.
+  const laterals = [-20, -30, -34, 14, -8, 32];
   done.forEach((car, i) => {
     const s = (((offsets[i] ?? -0.088 - (i - 5) * 0.016) % 1) + 1) % 1;
     const p = pointAt(s);
@@ -244,44 +247,51 @@ function spreadFinishField(race) {
 // Seed the visible evidence of the corner just driven — skid arcs, drift
 // smoke, boost flames, speed lines. The silent fast-forward emits no
 // particles at all, which is why R1's staged frames showed zero VFX.
-function seedRaceEffects(race, player) {
+function seedRaceEffects(race, player, rng) {
   const p = race.particles;
   if (!p) return;
   const pn = nearest(player.x, player.y);
-  // Two skid arcs along the centreline behind the player (~330 units back).
-  for (let s = pn.s - 0.045; s < pn.s - 0.002; s += 0.002) {
+  // R4: skid arcs on the PLAYER's own line (his lateral through the corner),
+  // not the centreline — R3 seeded them at lat ±11 around the centreline
+  // while the tucked player ran the rival's lateral, so the arcs sat off
+  // his path and the panels reported no skidmarks behind the drifting car.
+  // Two arcs = the rear-tyre pair, ~390 units back through the corner.
+  const lat = pn.lateral;
+  for (let s = pn.s - 0.054; s < pn.s - 0.002; s += 0.002) {
     const a = pointAt(s);
     const b = pointAt(s + 0.002);
     const nx = -Math.sin(a.angle);
     const ny = Math.cos(a.angle);
-    for (const lat of [-11, 11]) {
-      addSkid(p, a.x + nx * lat, a.y + ny * lat, b.x + nx * lat, b.y + ny * lat);
+    for (const tyre of [lat - 11, lat + 11]) {
+      addSkid(p, a.x + nx * tyre, a.y + ny * tyre, b.x + nx * tyre, b.y + ny * tyre);
     }
   }
-  // Drift smoke: a fattening trail of puffs along the arc behind the player
-  // (on the player's own line through the corner), plus a dense cloud at the
-  // rear tyres. R3: R2's six r<=16 puffs read as faint smudges — both panels
-  // reported no drift smoke visible at all.
-  const lat = pn.lateral;
-  for (let i = 0; i < 10; i++) {
-    const sp = pointAt(pn.s - 0.002 - i * 0.0026);
+  // Drift smoke: a dispersing trail of puffs along the arc behind the
+  // player (on the player's own line through the corner), plus a dense
+  // cloud at the rear tyres. R4: R3's evenly-grown discs still read as a
+  // pearl necklace — now every puff varies in radius, density (a) and
+  // life, growing and thinning as it ages along the trail, all jittered
+  // from the seeded rng so the staging stays reproducible.
+  for (let i = 0; i < 12; i++) {
+    const sp = pointAt(pn.s - 0.002 - i * 0.0024);
     const nx = -Math.sin(sp.angle);
     const ny = Math.cos(sp.angle);
-    // Tight spacing + per-puff radius/alpha jitter: evenly spaced uniform
-    // discs read as a pearl necklace, not smoke (first R3 reshoot).
+    const life = 2.3 - i * 0.07;
     p.smoke.push({
-      x: sp.x + nx * lat + (Math.random() - 0.5) * 16,
-      y: sp.y + ny * lat + (Math.random() - 0.5) * 16,
-      vx: 0, vy: 0, r: 13 + i * 1.3 + Math.random() * 5,
-      life: 1.6 * (0.7 + Math.random() * 0.3), maxLife: 1.6,
+      x: sp.x + nx * lat + (rng() - 0.5) * 26,
+      y: sp.y + ny * lat + (rng() - 0.5) * 26,
+      vx: 0, vy: 0, r: 11 + i * 2.1 + rng() * 9,
+      a: Math.max(0.3, 1 - i * 0.06) * (0.75 + rng() * 0.4),
+      life, maxLife: life,
     });
   }
-  for (let i = 0; i < 4; i++) {
-    const d = 16 + i * 6;
+  for (let i = 0; i < 5; i++) {
+    const d = 15 + i * 7;
     p.smoke.push({
-      x: player.x - Math.cos(player.angle) * d + (Math.random() - 0.5) * 12,
-      y: player.y - Math.sin(player.angle) * d + (Math.random() - 0.5) * 12,
-      vx: 0, vy: 0, r: 19 + Math.random() * 7, life: 1.6, maxLife: 1.6,
+      x: player.x - Math.cos(player.angle) * d + (rng() - 0.5) * 18,
+      y: player.y - Math.sin(player.angle) * d + (rng() - 0.5) * 18,
+      vx: 0, vy: 0, r: 15 + rng() * 12, a: 0.85 + rng() * 0.3,
+      life: 2.3, maxLife: 2.3,
     });
   }
   // Boost flames at the exhausts (the live loop keeps emitting while drafting).
@@ -297,8 +307,8 @@ function seedRaceEffects(race, player) {
   for (let i = 0; i < 5; i++) {
     const s = pointAt(pn.s - 0.012 + i * 0.006);
     p.lines.push({
-      x: s.x + (Math.random() - 0.5) * 50,
-      y: s.y + (Math.random() - 0.5) * 50,
+      x: s.x + (rng() - 0.5) * 50,
+      y: s.y + (rng() - 0.5) * 50,
       len: 40, angle: s.angle, life: 0.6,
     });
   }

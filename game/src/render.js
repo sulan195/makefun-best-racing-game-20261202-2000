@@ -68,6 +68,21 @@ export function buildStaticLayer(seed = 7) {
   sea.addColorStop(1, PALETTE.seaDeep);
   ctx.fillStyle = sea;
   ctx.fillRect(0, 2010, WORLD_W, WORLD_H - 2010);
+  // R4: sunset light ON the water — a warm wash from the low western sun,
+  // strongest at the west shore and fading east, plus an amber glint band
+  // just off the beach. R3's sea was flat midday blue; both panels ruled
+  // the dusk mood absent. Light is graded, no fake horizon is drawn.
+  const seaGlow = ctx.createLinearGradient(0, 0, WORLD_W, 0);
+  seaGlow.addColorStop(0, 'rgba(255, 138, 54, 0.34)');
+  seaGlow.addColorStop(0.45, 'rgba(255, 120, 50, 0.12)');
+  seaGlow.addColorStop(1, 'rgba(255, 110, 45, 0)');
+  ctx.fillStyle = seaGlow;
+  ctx.fillRect(0, 2010, WORLD_W, WORLD_H - 2010);
+  const glint = ctx.createLinearGradient(0, 2010, 0, 2130);
+  glint.addColorStop(0, 'rgba(255, 170, 80, 0.20)');
+  glint.addColorStop(1, 'rgba(255, 170, 80, 0)');
+  ctx.fillStyle = glint;
+  ctx.fillRect(0, 2010, WORLD_W, 120);
   ctx.fillStyle = PALETTE.sand;
   ctx.fillRect(0, 1930, WORLD_W, 80);
   // Wave lines.
@@ -192,9 +207,10 @@ export function buildStaticLayer(seed = 7) {
   drawGroves(ctx, rnd);
   // Tyre walls on the outside of the three hardest corners (not random stacks).
   drawTyreWalls(ctx, samples);
-  // Faint warm wash over the whole world: dusk light, not paint.
+  // Warm wash over the whole world: dusk light, not paint. R4: strengthened
+  // (0.06 -> 0.11 west) — under R3's wash the grass still read midday.
   const wash = ctx.createLinearGradient(0, 0, WORLD_W, 0);
-  wash.addColorStop(0, 'rgba(255, 140, 50, 0.06)');
+  wash.addColorStop(0, 'rgba(255, 140, 50, 0.11)');
   wash.addColorStop(0.6, 'rgba(255, 140, 50, 0)');
   wash.addColorStop(1, 'rgba(30, 40, 90, 0.05)');
   ctx.fillStyle = wash;
@@ -270,16 +286,19 @@ function drawGantry(ctx) {
   }
 }
 
-// Countdown light positions on the gantry beam (world space). renderFrame
-// draws the lit/unlit circles here so the lights sit ON the gantry.
+// Countdown light positions (world space). R4: the cluster sits on the
+// SOUTH gantry post, off the asphalt — R3 put the three lamps on the beam
+// at the three grid rows' laterals, so each lamp landed exactly on the
+// nose of a front-row car (AI Studio catch). The lamps now run along the
+// track direction beside the line, at the post, clear of every car.
 export function gantryLightPos(index) {
   const start = pointAt(0);
   const nx = -Math.sin(start.angle);
   const ny = Math.cos(start.angle);
   const tx = Math.cos(start.angle);
   const ty = Math.sin(start.angle);
-  const a = (index - 1) * 44;
-  const b = -27;
+  const a = TRACK.halfWidth + 32;
+  const b = -27 + (index - 1) * 30;
   return { x: start.x + nx * a + tx * b, y: start.y + ny * a + ty * b };
 }
 
@@ -587,6 +606,16 @@ export function renderFrame(ctx, view, state) {
   drawParticles(ctx, particles);
   drawGantryLights(ctx, race);
   ctx.restore();
+  // R4: screen-space sunset grade — warm from the west (left), cooling to
+  // indigo at the east edge. Low alpha so HUD-critical contrast and car
+  // colours survive; this grades the LIGHT of the scene (top-down has no
+  // sky to paint), which is what both R3 panels found missing.
+  const grade = ctx.createLinearGradient(0, 0, width, 0);
+  grade.addColorStop(0, 'rgba(255, 122, 40, 0.13)');
+  grade.addColorStop(0.45, 'rgba(255, 122, 40, 0)');
+  grade.addColorStop(1, 'rgba(26, 22, 78, 0.10)');
+  ctx.fillStyle = grade;
+  ctx.fillRect(0, 0, width, height);
   drawVignette(ctx, width, height);
   if (race.phase === 'countdown' || race.phase === 'racing' || race.phase === 'finished') drawMinimap(ctx, cars, width, height);
 }
@@ -597,8 +626,10 @@ function drawSkids(ctx, p) {
   for (const s of p.skids) {
     // R3: wider, darker arcs — R2's 7px/0.5a marks read as faint scratches
     // in the panel stills, so the drift never registered.
-    ctx.strokeStyle = `rgba(12, 12, 16, ${Math.min(0.62, s.life / 15)})`;
-    ctx.lineWidth = 9;
+    // R4: darker still (0.62 -> 0.74 cap, 10px) — the AI Studio panel still
+    // reported "no skidmarks" on R3, so the arcs must read as burnt rubber.
+    ctx.strokeStyle = `rgba(10, 10, 14, ${Math.min(0.74, s.life / 12)})`;
+    ctx.lineWidth = 10;
     ctx.beginPath();
     ctx.moveTo(s.x1, s.y1);
     ctx.lineTo(s.x2, s.y2);
@@ -695,35 +726,59 @@ function drawSlipstream(ctx, cars) {
   ctx.save();
   // R3: bolder chevrons with a glow — R2's 3px marks were invisible at
   // dossier size, so both panels reported the slipstream mechanic missing.
-  // Sized to the car (15-unit arms vs the 28-unit body width): a first pass
-  // at 24-unit arms merged into a single cyan blob in the gap.
-  ctx.strokeStyle = 'rgba(55, 224, 255, 0.95)';
-  ctx.lineWidth = 4.5;
+  // R4: still too thin/redup for the R3 panels (one small "<" read in the
+  // cover) — arms 15 -> 18, stroke 4.5 -> 6, tighter spacing so 2–3 fit
+  // the staged gap, and a dark under-stroke so the cyan pops against the
+  // grey asphalt instead of washing into it.
   ctx.lineCap = 'round';
-  ctx.shadowColor = 'rgba(55, 224, 255, 0.9)';
-  ctx.shadowBlur = 7;
-  // Fixed world spacing (~22 units) instead of fixed fractions of the gap:
-  // fractional placement stacks all four chevrons on top of each other
-  // whenever the gap closes up, drawing one big blob at the rival's tail.
-  for (let d = 11; d < gap - 4; d += 22) {
-    const px = x0 + fx * d;
-    const py = y0 + fy * d;
-    const a = player.angle;
-    ctx.beginPath();
-    ctx.moveTo(px + Math.cos(a + 0.5) * 15, py + Math.sin(a + 0.5) * 15);
-    ctx.lineTo(px + Math.cos(a) * 9, py + Math.sin(a) * 9);
-    ctx.lineTo(px + Math.cos(a - 0.5) * 15, py + Math.sin(a - 0.5) * 15);
-    ctx.stroke();
-  }
+  ctx.lineJoin = 'round';
+  const traceChevrons = () => {
+    // Fixed world spacing instead of fixed fractions of the gap:
+    // fractional placement stacks all chevrons on top of each other
+    // whenever the gap closes up, drawing one big blob at the rival's tail.
+    for (let d = 7; d < gap - 2; d += 16) {
+      const px = x0 + fx * d;
+      const py = y0 + fy * d;
+      const a = player.angle;
+      ctx.beginPath();
+      ctx.moveTo(px + Math.cos(a + 0.5) * 18, py + Math.sin(a + 0.5) * 18);
+      ctx.lineTo(px + Math.cos(a) * 10, py + Math.sin(a) * 10);
+      ctx.lineTo(px + Math.cos(a - 0.5) * 18, py + Math.sin(a - 0.5) * 18);
+      ctx.stroke();
+    }
+  };
+  ctx.strokeStyle = 'rgba(4, 18, 26, 0.85)';
+  ctx.lineWidth = 10;
+  traceChevrons();
+  ctx.strokeStyle = 'rgba(80, 232, 255, 0.98)';
+  ctx.lineWidth = 6;
+  ctx.shadowColor = 'rgba(55, 224, 255, 0.95)';
+  ctx.shadowBlur = 10;
+  traceChevrons();
   ctx.restore();
 }
 
-// Countdown lights on the start gantry (world space, so they sit on the
-// truss instead of floating mid-screen as the R1 DOM lights did).
+// Countdown lights on the south gantry post (world space, so they sit on
+// the post instead of floating mid-screen as the R1 DOM lights did).
 function drawGantryLights(ctx, race) {
   const green = race.phase === 'racing' && race.clock < 900;
   if (race.phase !== 'countdown' && !green) return;
   const lit = green ? 3 : race.countdownStep;
+  // Mounting plate behind the cluster, aligned to the track direction, so
+  // the three lamps read as one light post beside the line.
+  const mid = gantryLightPos(1);
+  const startA = pointAt(0).angle;
+  ctx.save();
+  ctx.translate(mid.x, mid.y);
+  ctx.rotate(startA);
+  ctx.fillStyle = '#14101f';
+  ctx.beginPath();
+  ctx.roundRect(-48, -17, 96, 34, 8);
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(255, 179, 71, 0.55)';
+  ctx.lineWidth = 2;
+  ctx.stroke();
+  ctx.restore();
   for (let i = 0; i < 3; i++) {
     const p = gantryLightPos(i);
     const on = i < lit;
@@ -750,35 +805,43 @@ function drawGantryLights(ctx, race) {
 function drawBody(ctx, car) {
   const c = car.color;
   const d = car.dark;
-  // R3 silhouette detail (render-only): wheels peeking past the body sides
-  // and a rear spoiler — R2's plain rounded capsules read as generic blobs
-  // to both panels even with the body-style variation below.
+  // R4 silhouette pass — R3's wheel blocks + wing slab still read as plain
+  // capsules to both panels ("blok roda/sayap tak terbukti", "badan tetap
+  // kapsul tanpa moncong/fender/livery"). Now: wheels protrude past the
+  // body with hubcaps, every body gets a strut-mounted rear wing with
+  // colour endplates, noses taper, fenders bulge over the wheels, and a
+  // twin lengthwise livery stripe replaces the old cross band.
   ctx.fillStyle = '#0b0b0f';
-  for (const wx of [15, -17]) {
-    for (const wy of [-14, 14]) {
+  for (const wx of [16, -18]) {
+    for (const wy of [-15.5, 15.5]) {
       ctx.beginPath();
-      ctx.roundRect(wx - 7, wy - 4, 14, 8, 3);
+      ctx.roundRect(wx - 8.5, wy - 5, 17, 10, 3);
       ctx.fill();
     }
   }
-  if (car.body !== 'hatch') {
-    // Rear wing, wider than the body: the slab behind the body's rear edge
-    // (x < -27) stays visible as a wing silhouette after the body is drawn.
-    ctx.fillStyle = d;
-    ctx.fillRect(-31, -18, 6, 36);
-  }
+  // Rear wing on struts, wider than the body, colour endplates.
+  ctx.fillStyle = d;
+  ctx.fillRect(-29, -9, 5, 4);
+  ctx.fillRect(-29, 5, 5, 4);
+  ctx.fillRect(-34, -21, 6, 42);
+  ctx.fillStyle = c;
+  ctx.fillRect(-34, -21, 6, 4);
+  ctx.fillRect(-34, 17, 6, 4);
+  // Dark base/outline the colour body sits inside.
   ctx.fillStyle = d;
   ctx.beginPath();
   ctx.roundRect(-27, -14, 54, 28, 8);
   ctx.fill();
   ctx.fillStyle = c;
   if (car.body === 'wedge') {
+    // Sharp wedge: long tapered nose, flat deck.
     ctx.beginPath();
-    ctx.moveTo(28, 0);
-    ctx.lineTo(8, -12);
-    ctx.lineTo(-24, -12);
-    ctx.lineTo(-26, 12);
-    ctx.lineTo(8, 12);
+    ctx.moveTo(30, 0);
+    ctx.lineTo(8, -11);
+    ctx.lineTo(-24, -12.5);
+    ctx.lineTo(-26, 0);
+    ctx.lineTo(-24, 12.5);
+    ctx.lineTo(8, 11);
     ctx.closePath();
     ctx.fill();
   } else if (car.body === 'hatch') {
@@ -786,21 +849,56 @@ function drawBody(ctx, car) {
     ctx.roundRect(-24, -13, 48, 26, 9);
     ctx.fill();
   } else {
+    // Coupe: tapered nose flowing into wide rear haunches.
     ctx.beginPath();
-    ctx.roundRect(-26, -12, 52, 24, 7);
+    ctx.moveTo(29, 0);
+    ctx.lineTo(15, -9.5);
+    ctx.lineTo(-12, -13);
+    ctx.lineTo(-25, -11.5);
+    ctx.lineTo(-26.5, 0);
+    ctx.lineTo(-25, 11.5);
+    ctx.lineTo(-12, 13);
+    ctx.lineTo(15, 9.5);
+    ctx.closePath();
     ctx.fill();
   }
+  // Fender bulges over the wheels + dark side skirts between them.
+  ctx.fillStyle = c;
+  for (const wx of [16, -18]) {
+    for (const wy of [-13.5, 13.5]) {
+      ctx.beginPath();
+      ctx.ellipse(wx, wy, 11, 5.5, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  ctx.fillStyle = d;
+  ctx.fillRect(-11, -14.5, 24, 3);
+  ctx.fillRect(-11, 11.5, 24, 3);
+  // Twin lengthwise livery stripes (dark on the near-white car, white else).
+  ctx.fillStyle = c.toLowerCase() === '#f2f0e4' ? d : 'rgba(255,255,255,0.9)';
+  ctx.fillRect(-23, -6.5, 44, 4);
+  ctx.fillRect(-23, 2.5, 44, 4);
+  // Nose grille.
+  ctx.fillStyle = 'rgba(10, 10, 14, 0.85)';
+  ctx.fillRect(20, -5, 6, 10);
   // Cabin + windshield.
   ctx.fillStyle = 'rgba(16, 20, 34, 0.92)';
   ctx.beginPath();
   if (car.body === 'hatch') ctx.roundRect(-8, -10, 20, 20, 5);
-  else ctx.roundRect(-4, -9, 18, 18, 5);
+  else ctx.roundRect(-5, -9, 18, 18, 5);
   ctx.fill();
   ctx.fillStyle = 'rgba(140, 220, 255, 0.5)';
   ctx.fillRect(8, -8, 5, 16);
-  // Racing stripe + number roundel.
-  ctx.fillStyle = 'rgba(255,255,255,0.85)';
-  ctx.fillRect(-2, -11, 4, 22);
+  // Hubcaps on the protruding wheel blocks.
+  ctx.fillStyle = '#3d3d47';
+  for (const wx of [16, -18]) {
+    for (const wy of [-15.5, 15.5]) {
+      ctx.beginPath();
+      ctx.arc(wx, wy, 2.6, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
+  // Number roundel on the rear deck.
   ctx.fillStyle = '#fff';
   ctx.beginPath();
   ctx.arc(-16, 0, 7, 0, Math.PI * 2);
@@ -815,8 +913,17 @@ function drawBody(ctx, car) {
 
 function drawParticles(ctx, p) {
   for (const s of p.smoke) {
-    // R3: denser smoke (0.4 -> 0.55 alpha) so a drift cloud reads in a still.
-    ctx.fillStyle = `rgba(200, 200, 205, ${Math.max(0, (s.life / s.maxLife) * 0.55)})`;
+    // R4: soft radial-gradient puffs instead of flat discs — R3's uniform
+    // hard-edged circles read as a pearl necklace to both panels, not as
+    // smoke. Centre-weighted falloff + a per-puff density factor (s.a,
+    // default 1) so a trail disperses and fades instead of marching.
+    const base = Math.max(0, (s.life / s.maxLife) * 0.6) * (s.a ?? 1);
+    if (base <= 0.01) continue;
+    const g = ctx.createRadialGradient(s.x, s.y, s.r * 0.12, s.x, s.y, s.r);
+    g.addColorStop(0, `rgba(208, 208, 215, ${base})`);
+    g.addColorStop(0.55, `rgba(198, 198, 205, ${base * 0.5})`);
+    g.addColorStop(1, 'rgba(190, 190, 198, 0)');
+    ctx.fillStyle = g;
     ctx.beginPath();
     ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
     ctx.fill();
@@ -893,8 +1000,8 @@ function drawVignette(ctx, width, height) {
     width / 2, height / 2, Math.min(width, height) * 0.42,
     width / 2, height / 2, Math.max(width, height) * 0.72,
   );
-  g.addColorStop(0, 'rgba(10, 8, 24, 0)');
-  g.addColorStop(1, 'rgba(10, 8, 24, 0.42)');
+  g.addColorStop(0, 'rgba(24, 8, 16, 0)');
+  g.addColorStop(1, 'rgba(24, 8, 16, 0.44)');
   ctx.fillStyle = g;
   ctx.fillRect(0, 0, width, height);
 }

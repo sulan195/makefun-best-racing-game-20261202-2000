@@ -226,7 +226,11 @@ export function createRace(canvas, hudRoot, opts = {}) {
     if (!player) return;
     const look = GAME.cameraLookahead;
     const tx = player.x + Math.cos(player.angle) * look;
-    const ty = player.y + Math.sin(player.angle) * look;
+    let ty = player.y + Math.sin(player.angle) * look;
+    // R4: once finished, ease the camera south so the field rides higher in
+    // the frame — the results panel is docked to the bottom edge now, and
+    // the winner must stay visible above it, not behind it (R3 defect).
+    if (race.phase === 'finished') ty += 55;
     const k = Math.min(1, dt * 4);
     race.camera.x += (tx - race.camera.x) * k;
     race.camera.y += (ty - race.camera.y) * k;

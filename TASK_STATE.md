@@ -105,3 +105,47 @@ Repo HEAD at start: 5c31213. Baseline verified 3 Dec ~10:00 WIB: tests 14/14, si
 - [ ] 10. (Main session) Re-panel on the R3 commit exactly; submit T-30
   (4 Dec 02:30) only if the re-panel passes; quota check + full-res visual
   scan first. Build freeze 4 Dec 02:00.
+
+## R4 — focused staging/presentation pass on R3 (3 Dec, subagent; R3 panels both PERBAIKI DULU: Gemini web 6.4 ~#780, AI Studio 5.8 ~#1,250)
+
+Presentation/staging only — no physics/gameplay changes. All six panel items
+answered; each verified by eye at full resolution + native-res crops:
+
+- [x] 1. Finish composition: `#hud-results` docked to the bottom edge over
+  the sea (was centred), compacted (h2 34→27px, cells 9→6px padding, panel
+  ~490→~370px tall), alpha 0.94→0.90; finished-phase camera eases +55 world
+  units south so the field rides higher; 2nd place re-staged to the north
+  lateral (-30, was +26) so its tag clears the panel top. Verified in
+  3-finish.jpg: TIDE fully visible just past the line, VEX + tag fully
+  visible behind it, all six cars separated, table readable, HUD 0:43.5 =
+  table, distinct totals 43.5/43.7/44.3/45.1/45.7/45.9.
+- [x] 2. Start lights: cluster moved off the gantry beam to the SOUTH
+  gantry post (lateral halfWidth+32, along-track row, dark mounting plate
+  with amber outline) — clear of every car. Verified in 2-start.jpg: two
+  red lamps lit on the plate over the sand, no lamp touches a nose.
+- [x] 3. Smoke + skidmarks: smoke is now radial-gradient puffs with
+  per-puff size/density/life variance (seeded rng, was Math.random);
+  skid arcs re-seeded on the player's OWN lateral through the corner
+  (was centreline), darker/wider render (0.74 alpha cap, 10px). Verified
+  in 1-race.jpg: soft dispersed cloud at the corner exit (no pearl
+  necklace) + dark curved skid arcs sweeping the corner behind the field.
+- [x] 4. Chevrons: arms 15→18, stroke 4.5→6, spacing 22→16, dark
+  under-stroke (10px, near-black) under the cyan pass, blur 10. Verified
+  in 1-race.jpg + crop: THREE bright cyan chevrons between TIDE and VEX.
+- [x] 5. Dusk grade: sunset wash on the sea (west-weighted amber, glint
+  band off the beach), world warm wash 0.06→0.11, screen-space grade in
+  renderFrame (warm west → indigo east, ≤0.13 alpha), vignette warmed.
+  Verified: cover sea carries an amber sunset tint, scene light is warm,
+  no readability loss. (No fake horizon — light graded, per scope.)
+- [x] 6. Car silhouettes: tapered noses (coupe/wedge paths), protruding
+  wheel blocks (17×10 at ±15.5 lateral) with hubcaps, fender bulges, rear
+  wing on ALL bodies (struts + colour endplates), twin lengthwise livery
+  stripes (dark on ORIN's white), nose grille. Verified in crops: wheels,
+  wing, stripes and roundel read on every car at native resolution.
+- [x] Tests 19/19, sim OK (same as baseline; no physics touched).
+- [x] Screenshots: 1-race.jpg = reshoot burst race-0 (3 chevrons, corner
+  skids, P2 draft, 198 km/h); 2-start.jpg = start-0 (grid, 2 red lamps on
+  the post plate, P1/6); 3-finish.jpg = finish-shot.mjs attempt 1 (TIDE
+  1st, 0:43.5).
+- [ ] 11. (Main session) Submit T-30 (4 Dec 02:30) per the user's decision;
+  bundle + kit check are the main session's gate, as before.
